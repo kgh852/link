@@ -4,6 +4,9 @@ Personal URL shortener and file-bundle sharing at go.rlarngus.club. Single Go bi
 Postgres, Redis, S3-compatible storage (OCI); admin login via Authentik OIDC.
 Kubernetes manifests, Vault and buckets live in the lab repo, not here.
 
+This runs in production for real recipients on the public internet. Defaults are
+production values; anything relaxed for local use must be opt-in and refused outside localhost.
+
 ## Commands
 
     docker compose up --build        # local stack, http://localhost:8080/admin
@@ -45,7 +48,9 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
   so uploads stream through the app (docs/adr/0001).
 - Anything created with GITHUB_TOKEN (PRs, tags, releases) does not trigger other
   workflows. That is why releases are manual tags (docs/adr/0003).
-- go.mod says `go 1.25.0` (language floor) and `toolchain go1.27.5` (what CI and the image use).
-  Locally `GOTOOLCHAIN=local go test ./...` runs on an older Go without downloading one.
+- prometheus/client_golang 1.25 needs Go 1.26+, so go.mod pins 1.27.5. An older local Go
+  downloads 1.27.5 into the module cache on first use (GOTOOLCHAIN=auto).
+- `-race` needs cgo; on Windows without a C compiler it only runs in CI.
+- OIDC issuers are compared as exact strings. Never trim the trailing slash of LINK_OIDC_ISSUER.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

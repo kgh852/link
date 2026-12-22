@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,7 @@ type Config struct {
 	CleanupInterval      time.Duration
 	RetentionAfterExpiry time.Duration
 	CacheTTL             time.Duration
+	ShutdownDrainDelay   time.Duration
 	RateLimit            Rate
 	TrustedProxies       []netip.Prefix
 	CountryHeader        string
@@ -65,11 +67,11 @@ type Rate struct {
 func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 	r := &reader{lookupEnv: lookupEnv}
 	cfg := Config{
-		BaseURL:     r.baseURL("LINK_BASE_URL"),
+		BaseURL:     strings.TrimSuffix(r.absoluteURL("LINK_BASE_URL"), "/"),
 		DatabaseURL: r.required("LINK_DATABASE_URL"),
 		RedisURL:    r.required("LINK_REDIS_URL"),
 		S3: S3{
-			Endpoint:       r.required("LINK_S3_ENDPOINT"),
+			Endpoint:       r.absoluteURL("LINK_S3_ENDPOINT"),
 			Region:         r.required("LINK_S3_REGION"),
 			Bucket:         r.required("LINK_S3_BUCKET"),
 			AccessKey:      r.required("LINK_S3_ACCESS_KEY"),
@@ -77,7 +79,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 			ForcePathStyle: r.boolean("LINK_S3_FORCE_PATH_STYLE", true),
 		},
 		OIDC: OIDC{
-			Issuer:       r.required("LINK_OIDC_ISSUER"),
+			Issuer:       r.absoluteURL("LINK_OIDC_ISSUER"),
 			ClientID:     r.required("LINK_OIDC_CLIENT_ID"),
 			ClientSecret: r.required("LINK_OIDC_CLIENT_SECRET"),
 		},
@@ -98,6 +100,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		CleanupInterval:      r.positiveDuration("LINK_CLEANUP_INTERVAL", time.Hour),
 		RetentionAfterExpiry: r.duration("LINK_RETENTION_AFTER_EXPIRY", 24*time.Hour),
 		CacheTTL:             r.positiveDuration("LINK_CACHE_TTL", 10*time.Minute),
+		ShutdownDrainDelay:   r.duration("LINK_SHUTDOWN_DRAIN_DELAY", 5*time.Second),
 		RateLimit:            r.rate("LINK_RATE_LIMIT", Rate{Count: 60, Per: time.Minute}),
 		TrustedProxies:       r.prefixes("LINK_TRUSTED_PROXIES", "10.42.0.0/16"),
 		CountryHeader:        r.optional("LINK_COUNTRY_HEADER", ""),
@@ -114,6 +117,14 @@ func (c Config) allowsDevBypass() bool {
 	}
 	u, err := url.Parse(c.BaseURL)
 	return err == nil && u.Scheme == "http" && u.Hostname() == "localhost"
+}
+
+func (s S3) Origin() string {
+	u, err := url.Parse(s.Endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func (c Config) LogValue() slog.Value {

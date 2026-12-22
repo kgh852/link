@@ -67,7 +67,7 @@ func parseOptional[T any](r *reader, key string, fallback T, parse func(string) 
 	return value
 }
 
-func (r *reader) baseURL(key string) string {
+func (r *reader) absoluteURL(key string) string {
 	raw := r.required(key)
 	if raw == "" {
 		return ""
@@ -76,7 +76,7 @@ func (r *reader) baseURL(key string) string {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		r.fail(key, "%q: want an absolute http(s) URL", raw)
 	}
-	return strings.TrimSuffix(raw, "/")
+	return raw
 }
 
 func (r *reader) secretBytes(key string, minLen int) []byte {
