@@ -82,6 +82,7 @@ func TestLoadAppliesDefaults(t *testing.T) {
 		{"CleanupInterval", cfg.CleanupInterval, time.Hour},
 		{"RetentionAfterExpiry", cfg.RetentionAfterExpiry, 24 * time.Hour},
 		{"CacheTTL", cfg.CacheTTL, 10 * time.Minute},
+		{"ShutdownDrainDelay", cfg.ShutdownDrainDelay, 5 * time.Second},
 		{"RateLimit", cfg.RateLimit, config.Rate{Count: 60, Per: time.Minute}},
 		{"CountryHeader", cfg.CountryHeader, ""},
 		{"MigrateOnStart", cfg.MigrateOnStart, true},
@@ -138,6 +139,8 @@ func TestLoadParsesOverrides(t *testing.T) {
 func TestLoadRejectsMalformedValues(t *testing.T) {
 	cases := map[string]string{
 		"LINK_BASE_URL":              "go.example.com",
+		"LINK_S3_ENDPOINT":           "minio:9000",
+		"LINK_OIDC_ISSUER":           "/application/o/link/",
 		"LINK_SESSION_SECRET":        base64.StdEncoding.EncodeToString([]byte("short")),
 		"LINK_PRESIGN_TTL":           "ten minutes",
 		"LINK_UPLOAD_PART_SIZE":      "16MB",
@@ -150,6 +153,7 @@ func TestLoadRejectsMalformedValues(t *testing.T) {
 		"LINK_LOG_FORMAT":            "xml",
 		"LINK_MIGRATE_ON_START":      "yes please",
 		"LINK_CACHE_TTL":             "-1m",
+		"LINK_SHUTDOWN_DRAIN_DELAY":  "-5s",
 		"LINK_DEFAULT_BUNDLE_EXPIRY": "-1h",
 	}
 	for key, value := range cases {
@@ -218,5 +222,28 @@ func TestLogValueHidesSecrets(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "https://go.example.com") {
 		t.Errorf("log lost non-secret value:\n%s", out.String())
+	}
+}
+
+func TestS3Origin(t *testing.T) {
+	cfg, err := load(with(map[string]string{"LINK_S3_ENDPOINT": "https://ns.compat.objectstorage.ap-tokyo-1.oraclecloud.com/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.S3.Origin(); got != "https://ns.compat.objectstorage.ap-tokyo-1.oraclecloud.com" {
+		t.Errorf("Origin() = %q", got)
+	}
+}
+
+func TestURLNormalization(t *testing.T) {
+	cfg, err := load(with(map[string]string{"LINK_BASE_URL": "https://go.example.com/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BaseURL != "https://go.example.com" {
+		t.Errorf("BaseURL = %q, want trailing slash removed", cfg.BaseURL)
+	}
+	if cfg.OIDC.Issuer != "https://auth.example.com/application/o/link/" {
+		t.Errorf("Issuer = %q, want it unchanged because OIDC compares issuers exactly", cfg.OIDC.Issuer)
 	}
 }

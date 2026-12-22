@@ -14,12 +14,12 @@ Secret values are printed as `***` in the startup log.
 | `LINK_BASE_URL` | | `https://go.rlarngus.club` | Short links and the OIDC redirect URL |
 | `LINK_DATABASE_URL` | yes | `postgres://link:***@host:5432/link?sslmode=disable` | |
 | `LINK_REDIS_URL` | yes | `redis://:***@host:6379/1` | Use a DB number no other app uses |
-| `LINK_S3_ENDPOINT` | | `https://<ns>.compat.objectstorage.ap-tokyo-1.oraclecloud.com` | `http://minio:9000` locally |
+| `LINK_S3_ENDPOINT` | | `https://<ns>.compat.objectstorage.ap-tokyo-1.oraclecloud.com` | `http://minio:9000` locally. Its origin is allowed in the CSP `img-src`. |
 | `LINK_S3_REGION` | | `ap-tokyo-1` | |
 | `LINK_S3_BUCKET` | | `link` | |
 | `LINK_S3_ACCESS_KEY` | yes | | |
 | `LINK_S3_SECRET_KEY` | yes | | |
-| `LINK_OIDC_ISSUER` | | `https://auth.rlarngus.club/application/o/link/` | Endpoints come from discovery |
+| `LINK_OIDC_ISSUER` | | `https://auth.rlarngus.club/application/o/link/` | Endpoints come from discovery. Kept exactly as given, trailing slash included. |
 | `LINK_OIDC_CLIENT_ID` | | `link` | |
 | `LINK_OIDC_CLIENT_SECRET` | yes | | |
 | `LINK_SESSION_SECRET` | yes | 32+ random bytes, base64 | Session and unlock cookies, visitor hash salt |
@@ -43,6 +43,7 @@ Secret values are printed as `***` in the startup log.
 | `LINK_CLEANUP_INTERVAL` | `1h` | |
 | `LINK_RETENTION_AFTER_EXPIRY` | `24h` | Grace period before expired bundles are deleted |
 | `LINK_CACHE_TTL` | `10m` | Redis cache for code lookups |
+| `LINK_SHUTDOWN_DRAIN_DELAY` | `5s` | Time between failing `/readyz` and closing listeners on `SIGTERM`. `0s` locally. |
 | `LINK_RATE_LIMIT` | `60/m` | Per client IP on public routes. Unlock is fixed at `5/m`. |
 | `LINK_TRUSTED_PROXIES` | `10.42.0.0/16` | CIDRs whose `X-Forwarded-For` is trusted |
 | `LINK_COUNTRY_HEADER` | empty | For example `CF-IPCountry` |

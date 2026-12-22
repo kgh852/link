@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/kgh852/link/internal/config"
 )
@@ -12,10 +15,13 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(run(os.LookupEnv, os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	code := run(ctx, os.LookupEnv, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
-func run(lookupEnv func(string) (string, bool), stdout, stderr io.Writer) int {
+func run(ctx context.Context, lookupEnv func(string) (string, bool), stdout, stderr io.Writer) int {
 	cfg, err := config.Load(lookupEnv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "invalid configuration:\n%v\n", err)
@@ -23,7 +29,12 @@ func run(lookupEnv func(string) (string, bool), stdout, stderr io.Writer) int {
 	}
 
 	logger := newLogger(stdout, cfg.LogFormat, cfg.LogLevel)
-	logger.Info("configuration loaded", "version", version, "config", cfg)
+	logger.Info("starting", "version", version, "config", cfg)
+	if err := serve(ctx, cfg, logger); err != nil {
+		logger.Error("stopped with error", "error", err)
+		return 1
+	}
+	logger.Info("stopped")
 	return 0
 }
 

@@ -15,7 +15,7 @@ locally and is refused at startup for any non-localhost base URL.
 
 | Command | Does |
 |---|---|
-| `go test -race ./...` | All tests. Store tests need `LINK_TEST_DATABASE_URL` and `LINK_TEST_REDIS_URL`. |
+| `go test -race ./...` | All tests. Store tests need `LINK_TEST_DATABASE_URL` and `LINK_TEST_REDIS_URL`. `-race` needs cgo; drop it on Windows without a C compiler. |
 | `go test ./internal/links -run TestCode` | One package, one test |
 | `golangci-lint run` | Lint and format check, includes `go vet`. Config in `.golangci.yml`. |
 | `govulncheck ./...` | Known vulnerabilities in reachable code |

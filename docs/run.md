@@ -22,14 +22,41 @@ Every image carries a provenance attestation and an SBOM.
 
 ## Shutdown
 
-On `SIGTERM`:
+On `SIGTERM` or `SIGINT`:
 
-1. `/readyz` starts returning `503` so the load balancer stops sending traffic.
-2. In-flight requests get up to 25 seconds to finish.
-3. The click buffer is flushed to Postgres.
-4. The process exits.
+1. `/readyz` starts returning `503`.
+2. The process keeps serving for `LINK_SHUTDOWN_DRAIN_DELAY` (default 5s) while the gateway
+   removes the pod from its endpoints. Closing listeners at once would refuse requests that
+   are already on their way.
+3. Listeners close. In-flight requests get up to 25 seconds to finish.
+4. The click buffer is flushed to Postgres.
+5. The process exits with status 0, or 1 if a server failed.
 
-Set `terminationGracePeriodSeconds` above 25, for example 30.
+Set `terminationGracePeriodSeconds` to at least drain delay + 25s + margin, for example 35.
+The delay lives in the app because the distroless image has no `sleep` for a `preStop` hook.
+
+## HTTP hardening
+
+| Setting | Value | Why |
+|---|---|---|
+| `ReadHeaderTimeout` | 10s | Slow-header clients cannot hold connections open |
+| `IdleTimeout` | 120s | Idle keep-alive connections are reclaimed |
+| `ReadTimeout`, `WriteTimeout` | none | 1 GiB uploads and zip streams outlive any fixed timeout; body size is capped per route instead |
+
+Every response carries:
+
+| Header | Value |
+|---|---|
+| `Content-Security-Policy` | `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' <storage origin>; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` |
+| `Referrer-Policy` | `no-referrer`, so link codes never leak to sites a recipient opens next |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Strict-Transport-Security` | `max-age=31536000`, only when `LINK_BASE_URL` is https |
+
+The storage origin is in `img-src` because thumbnails redirect to presigned URLs and CSP
+applies to the redirect target.
+
+A panic in a handler returns `500`, is logged with the request ID, and is counted in metrics.
 
 ## Metrics
 
@@ -44,12 +71,14 @@ Set `terminationGracePeriodSeconds` above 25, for example 30.
 | `link_build_info` | gauge | `version` |
 
 `route` is the router pattern such as `/{code}`, never the requested path, so series count
-stays fixed no matter how many links exist.
+stays fixed no matter how many links exist. Requests that match no route share `route="unmatched"`.
+Go runtime and process metrics (`go_*`, `process_*`) are exported as well.
 
 ## Logs
 
-One JSON line per event on stdout. Request lines carry `route`, `status`, `duration`
-and `request_id`. Secrets and client IPs are never logged.
+One JSON line per event on stdout. Request lines carry `route`, `method`, `status`,
+`duration_ms` and `request_id`. Server errors log at `error`, probe requests at `debug`,
+everything else at `info`. Secrets and client IPs are never logged.
 
 ## Release
 
