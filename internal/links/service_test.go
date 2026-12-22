@@ -90,7 +90,9 @@ func newFixture(codes ...string) *fixture {
 			f.codes = f.codes[1:]
 			return code, nil
 		},
-		OnCacheError: func(err error) { f.cacheErrors = append(f.cacheErrors, err) },
+		OnCacheError:        func(err error) { f.cacheErrors = append(f.cacheErrors, err) },
+		DefaultBundleExpiry: 7 * 24 * time.Hour,
+		HashPassword:        func(p string) (string, error) { return "hashed:" + p, nil },
 	})
 	return f
 }

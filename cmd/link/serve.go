@@ -9,12 +9,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/kgh852/link/internal/admin"
 	"github.com/kgh852/link/internal/cache"
 	"github.com/kgh852/link/internal/config"
 	"github.com/kgh852/link/internal/links"
 	"github.com/kgh852/link/internal/metrics"
+	"github.com/kgh852/link/internal/objects"
 	"github.com/kgh852/link/internal/public"
 	"github.com/kgh852/link/internal/server"
 	"github.com/kgh852/link/internal/store"
@@ -22,6 +26,7 @@ import (
 
 const (
 	cacheKeyPrefix    = "link:code:"
+	multipartOverhead = 1 << 20
 	startupTimeout    = 30 * time.Second
 	shutdownTimeout   = 25 * time.Second
 	readHeaderTimeout = 10 * time.Second
@@ -51,8 +56,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		ImageOrigins: []string{cfg.S3.Origin()},
 		HSTS:         strings.HasPrefix(cfg.BaseURL, "https://"),
 	})
+	linkService := newLinkService(cfg, db, redisClient, m, logger)
+	if cfg.DevAdminBypass {
+		mountAdmin(router, cfg, db, linkService, m, logger)
+	}
 	public.Mount(router, public.Deps{
-		Links:   newLinkService(cfg, db, redisClient, m, logger),
+		Links:   linkService,
 		Metrics: m,
 		Logger:  logger,
 		Now:     time.Now,
@@ -111,6 +120,37 @@ func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Clien
 			m.DependencyError("redis")
 			logger.Debug("link cache", "error", err)
 		},
+		DefaultBundleExpiry: cfg.DefaultBundleExpiry,
+		HashPassword:        links.HashPassword,
+	})
+}
+
+func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, m *metrics.Metrics, logger *slog.Logger) {
+	logger.Warn("admin API is open without login because LINK_DEV_ADMIN_BYPASS is set")
+	bucket := objects.New(objects.NewClient(objects.Options{
+		Endpoint:  cfg.S3.Endpoint,
+		Region:    cfg.S3.Region,
+		Bucket:    cfg.S3.Bucket,
+		AccessKey: cfg.S3.AccessKey,
+		SecretKey: cfg.S3.SecretKey,
+		PathStyle: cfg.S3.ForcePathStyle,
+	}), cfg.S3.Bucket)
+	admin.Mount(router, admin.Deps{
+		Bundles: linkService,
+		Files: links.NewFiles(links.FilesDeps{
+			Repo:        db,
+			Objects:     bucket,
+			NewID:       uuid.New,
+			MaxFiles:    cfg.Upload.MaxBundleFiles,
+			MaxFileSize: cfg.Upload.MaxFileSize,
+			OnStorageError: func(err error) {
+				m.DependencyError("s3")
+				logger.Warn("object storage", "error", err)
+			},
+		}),
+		Logger:         logger,
+		BaseURL:        cfg.BaseURL,
+		MaxUploadBytes: cfg.Upload.MaxFileSize + multipartOverhead,
 	})
 }
 

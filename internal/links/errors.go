@@ -11,6 +11,8 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 	ErrInvalidCode  = fmt.Errorf("%w: code must be 1-%d letters, digits, '-' or '_'", ErrInvalidInput, maxCodeLength)
 	ErrReservedCode = fmt.Errorf("%w: code is reserved", ErrInvalidInput)
+	ErrBundleFull   = errors.New("bundle has the maximum number of files")
+	ErrFileTooLarge = errors.New("file is larger than the limit")
 
 	ErrGone          = errors.New("link no longer available")
 	ErrDisabled      = fmt.Errorf("%w: disabled", ErrGone)

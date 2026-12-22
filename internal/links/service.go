@@ -22,11 +22,13 @@ type Cache interface {
 }
 
 type Deps struct {
-	Repo         Repository
-	Cache        Cache
-	Now          func() time.Time
-	NewCode      func() (string, error)
-	OnCacheError func(error)
+	Repo                Repository
+	Cache               Cache
+	Now                 func() time.Time
+	NewCode             func() (string, error)
+	OnCacheError        func(error)
+	DefaultBundleExpiry time.Duration
+	HashPassword        func(string) (string, error)
 }
 
 type Service struct {
