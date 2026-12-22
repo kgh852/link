@@ -20,12 +20,32 @@ func client(t *testing.T) *redis.Client {
 	if redisURL == "" {
 		t.Skip("LINK_TEST_REDIS_URL not set")
 	}
-	c, err := cache.Open(redisURL)
+	opts, err := redis.ParseURL(redisURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := redis.NewClient(opts)
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+func TestOpenUsesShortTimeoutsAndOneAttempt(t *testing.T) {
+	c, err := cache.Open("redis://:pw@redis.example:6380/4")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	return c
+	o := c.Options()
+	if o.Addr != "redis.example:6380" || o.DB != 4 || o.Password != "pw" {
+		t.Errorf("address %s db %d password %q not taken from the URL", o.Addr, o.DB, o.Password)
+	}
+	limit := 250 * time.Millisecond
+	if o.DialTimeout != limit || o.ReadTimeout != limit || o.WriteTimeout != limit {
+		t.Errorf("timeouts dial %s read %s write %s, want %s", o.DialTimeout, o.ReadTimeout, o.WriteTimeout, limit)
+	}
+	if o.DialerRetries != 1 || o.MaxRetries != 1 {
+		t.Errorf("DialerRetries %d MaxRetries %d, want 1 and 1", o.DialerRetries, o.MaxRetries)
+	}
 }
 
 func newLinks(t *testing.T) (*cache.Links, *redis.Client, string) {
