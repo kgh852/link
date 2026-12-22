@@ -11,6 +11,10 @@ linters:
     - rowserrcheck
     - sqlclosecheck
     - unconvert
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gosec]
 
 formatters:
   enable:

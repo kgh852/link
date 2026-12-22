@@ -20,6 +20,12 @@ locally and is refused at startup for any non-localhost base URL.
 | `golangci-lint run` | Lint and format check, includes `go vet`. Config in `.golangci.yml`. |
 | `govulncheck ./...` | Known vulnerabilities in reachable code |
 
+Without a local golangci-lint, run the same version CI uses:
+
+```sh
+docker run --rm -v "$PWD":/src -w /src golangci/golangci-lint:v2.16.0 golangci-lint run
+```
+
 With the compose stack running:
 
 ```sh
