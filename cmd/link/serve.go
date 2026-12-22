@@ -59,8 +59,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		HSTS:         strings.HasPrefix(cfg.BaseURL, "https://"),
 	})
 	linkService := newLinkService(cfg, db, redisClient, m, logger)
+	bucket := objects.New(s3Client(cfg, cfg.S3.Endpoint), cfg.S3.Bucket,
+		objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
 	if cfg.DevAdminBypass {
-		mountAdmin(router, cfg, db, linkService, m, logger)
+		mountAdmin(router, cfg, db, linkService, bucket, m, logger)
 	}
 	public.Mount(router, public.Deps{
 		Links: linkService,
@@ -68,6 +70,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Links:     linkService,
 			Repo:      db,
 			Presigner: objects.NewPresigner(s3Client(cfg, cfg.S3.PublicEndpoint), cfg.S3.Bucket, cfg.PresignTTL),
+			Objects:   bucket,
 			Now:       time.Now,
 		}),
 		Metrics:      m,
@@ -134,10 +137,8 @@ func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Clien
 	})
 }
 
-func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, m *metrics.Metrics, logger *slog.Logger) {
+func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, bucket *objects.Bucket, m *metrics.Metrics, logger *slog.Logger) {
 	logger.Warn("admin API is open without login because LINK_DEV_ADMIN_BYPASS is set")
-	bucket := objects.New(s3Client(cfg, cfg.S3.Endpoint), cfg.S3.Bucket,
-		objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
 	admin.Mount(router, admin.Deps{
 		Bundles: linkService,
 		Files: links.NewFiles(links.FilesDeps{

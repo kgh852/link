@@ -37,6 +37,7 @@ type fixture struct {
 	router  chi.Router
 	metrics *metrics.Metrics
 	repo    *fakeShareRepo
+	objects fakeObjects
 	clock   *time.Time
 }
 
@@ -56,12 +57,15 @@ func newFixture(homeURL string) fixture {
 
 func newFixtureWith(homeURL string, resolver fakeResolver) fixture {
 	clock := now
-	f := fixture{router: chi.NewRouter(), metrics: metrics.New("test"), clock: &clock, repo: &fakeShareRepo{counted: map[int64]int{}}}
+	f := fixture{
+		router: chi.NewRouter(), metrics: metrics.New("test"), clock: &clock,
+		repo: &fakeShareRepo{counted: map[int64]int{}}, objects: fakeObjects{"k": "jpeg bytes", "d": "pdf bytes"},
+	}
 	nowFn := func() time.Time { return *f.clock }
 	public.Mount(f.router, public.Deps{
 		Links: resolver,
 		Sharing: links.NewSharing(links.SharingDeps{
-			Links: resolver, Repo: f.repo, Presigner: fakePresigner{}, Now: nowFn,
+			Links: resolver, Repo: f.repo, Presigner: fakePresigner{}, Objects: f.objects, Now: nowFn,
 		}),
 		Metrics:      f.metrics,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),

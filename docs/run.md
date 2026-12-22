@@ -30,6 +30,7 @@ Measured on the local image, heap sampled from `/metrics` every 0.1 s, two runs 
 |---|---|---|
 | Idle | 4 MiB | 18 MiB |
 | One 300 MiB non-image upload | 74 MiB | 160 MiB |
+| Zip download of a 300 MiB bundle (3 files) | 5 MiB | 28 MiB |
 | One 24 MP JPEG (9 MB) with thumbnail | 98 MiB | |
 | One 25 MP PNG (27 MB) with thumbnail | 206 MiB | |
 | Three 25 MP PNGs at once, default GC | 422-463 MiB | |

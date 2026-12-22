@@ -27,6 +27,7 @@ type SharingDeps struct {
 	Links     LinkResolver
 	Repo      SharingRepository
 	Presigner Presigner
+	Objects   ObjectReader
 	Now       func() time.Time
 }
 
