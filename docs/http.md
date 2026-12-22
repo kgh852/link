@@ -23,6 +23,10 @@ Public routes are limited to `LINK_RATE_LIMIT` per client IP (default `60/m`), `
 
 ## Admin
 
+Until login exists, `/api/*` is mounted only with `LINK_DEV_ADMIN_BYPASS=true`, which
+startup refuses for any base URL other than `http://localhost`. Without it every admin route
+is `404`, so a production deploy never exposes an unauthenticated upload API.
+
 All admin routes need a session whose ID token had `LINK_ADMIN_GROUP` in `groups`.
 No session: `401`. Session without the group: `403`. Requests that change state also need
 the `X-CSRF-Token` header.
@@ -39,6 +43,30 @@ the `X-CSRF-Token` header.
 | DELETE | `/api/links/{id}` | Delete the link and its objects |
 | GET | `/api/links/{id}/stats?range=7d` | Aggregated clicks, see [stats.md](stats.md) |
 
+### Bundle API
+
+`POST /api/bundles` takes `Content-Type: application/json` only (`415` otherwise, which also
+stops plain HTML form posts from another site). Unknown fields are `400`, bodies over 64 KiB `413`.
+
+```json
+{"title": "Trip", "code": "trip", "password": "...", "expires_at": "2030-01-02T03:04:05Z", "max_downloads": 3}
+```
+
+`201` returns `{id, code, url, title, locked, expires_at, max_downloads, created_at}`. The
+password hash is never returned.
+
+`POST /api/bundles/{id}/files` takes `multipart/form-data` with the file in the `file` field.
+Other fields are skipped. The part is streamed to object storage as it arrives; nothing is
+buffered to memory or disk. `201` returns `{id, name, size, content_type, position, created_at}`.
+
+| Status | When |
+|---|---|
+| `400` | Not multipart, no `file` field, empty file name, invalid bundle fields |
+| `404` | Unknown bundle or file, or the ID is a URL link |
+| `409` | Code taken, or the bundle already has `LINK_MAX_BUNDLE_FILES` files |
+| `413` | File over `LINK_MAX_FILE_SIZE`, or request body over that plus 1 MiB |
+| `500` | Database or storage failure; details are logged, not returned |
+
 ## Auth
 
 | Path | Result |
@@ -52,7 +80,7 @@ the `X-CSRF-Token` header.
 | Path | Port | Result |
 |---|---|---|
 | `/healthz` | 8080 | Always `200` while the process runs. Body includes the version. |
-| `/readyz` | 8080 | `200` when Postgres and Redis answer a ping. `503` during shutdown. |
+| `/readyz` | 8080 | `200` when Postgres answers a ping. `503` during shutdown. Redis is not checked, see [adr/0005](adr/0005-redis-is-a-cache.md). |
 | `/metrics` | 9090 | Prometheus metrics, see [run.md](run.md#metrics) |
 
 ## Client IP

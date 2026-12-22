@@ -7,7 +7,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Compose starts Postgres 18, Redis 8, MinIO with a `link` bucket, and the app.
+Compose starts Postgres 18, Redis 8, SeaweedFS as the S3 store with a `link` bucket, and
+the app. See [adr/0006](adr/0006-seaweedfs-for-local-s3.md) for why not MinIO.
 Open <http://localhost:8080/admin>. `LINK_DEV_ADMIN_BYPASS=true` skips the Authentik login
 locally and is refused at startup for any non-localhost base URL.
 
@@ -15,7 +16,7 @@ locally and is refused at startup for any non-localhost base URL.
 
 | Command | Does |
 |---|---|
-| `go test -race ./...` | All tests. Store tests need `LINK_TEST_DATABASE_URL` and `LINK_TEST_REDIS_URL`. `-race` needs cgo; drop it on Windows without a C compiler. |
+| `go test -race ./...` | All tests. Integration tests need `LINK_TEST_DATABASE_URL`, `LINK_TEST_REDIS_URL` and `LINK_TEST_S3_ENDPOINT` and skip without them. `-race` needs cgo; drop it on Windows without a C compiler. |
 | `go test ./internal/links -run TestCode` | One package, one test |
 | `golangci-lint run` | Lint and format check, includes `go vet`. Config in `.golangci.yml`. |
 | `govulncheck ./...` | Known vulnerabilities in reachable code |
@@ -31,8 +32,16 @@ own `link_test_*` database and drops it afterwards. Without the compose stack:
 
 ```sh
 docker run -d --name link-pg-test -e POSTGRES_USER=link -e POSTGRES_PASSWORD=link -p 55432:5432 postgres:18
+docker run -d --name link-redis-test -p 56379:6379 redis:8-alpine
+docker run -d --name link-s3-test -p 58333:8333 chrislusf/seaweedfs:4.59 server -s3
 export LINK_TEST_DATABASE_URL=postgres://link:link@localhost:55432/link?sslmode=disable
+export LINK_TEST_REDIS_URL=redis://localhost:56379/0
+export LINK_TEST_S3_ENDPOINT=http://localhost:58333
 ```
+
+S3 tests share the buckets `link-test` and `link-e2e` and write under random key prefixes.
+SeaweedFS reserves 7 volumes per bucket, so a bucket per test exhausts the server after a few runs. SeaweedFS without an identity config accepts any
+access key.
 
 With the compose stack running:
 
@@ -49,7 +58,8 @@ export LINK_TEST_REDIS_URL=redis://localhost:6379/0
 | links | Code generation, reserved words, collisions, access checks, unlock | Pure |
 | http | Public status codes, admin `401`/`403`, CSRF | `httptest` |
 | store | Migrations and queries | Real Postgres |
-| storage | Upload streaming and presign calls | S3 interface mock |
+| storage | Service logic behind the `Objects` interface | Fake |
+| objects | Multipart streaming, abort on failure, delete | Real SeaweedFS |
 
 Write the failing test first. When a test passes on the first run, break the code on
 purpose once to confirm the test can fail.

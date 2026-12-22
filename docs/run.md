@@ -92,7 +92,7 @@ A panic in a handler returns `500`, is logged with the request ID, and is counte
 | `link_downloads_total` | counter | `type` (`file`, `zip`) |
 | `link_upload_bytes_total` | counter | |
 | `link_clicks_dropped_total` | counter | |
-| `link_dependency_errors_total` | counter | `dependency` (`postgres`, later `redis`, `s3`, `oidc`) |
+| `link_dependency_errors_total` | counter | `dependency` (`postgres`, `redis`, `s3`, later `oidc`) |
 | `link_build_info` | gauge | `version` |
 
 `route` is the router pattern such as `/{code}`, never the requested path, so series count

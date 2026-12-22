@@ -34,7 +34,9 @@ jobs:
     env:
       LINK_TEST_DATABASE_URL: postgres://link:link@localhost:5432/link?sslmode=disable
       LINK_TEST_REDIS_URL: redis://localhost:6379/0
+      LINK_TEST_S3_ENDPOINT: http://localhost:8333
     steps:
+      - run: docker run -d --name s3 -p 8333:8333 chrislusf/seaweedfs:4.59 server -s3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
@@ -45,6 +47,7 @@ jobs:
       - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f
         with:
           go-version-file: go.mod
+      - run: timeout 60 sh -c 'until curl -sf http://localhost:8333/ >/dev/null; do sleep 1; done'
       - run: go test -race -count=1 ./...
 
   image:

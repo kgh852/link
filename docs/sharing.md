@@ -15,6 +15,22 @@ A bundle is a titled set of files behind one code.
 
 - Up to `LINK_MAX_BUNDLE_FILES` files (default 50), each up to `LINK_MAX_FILE_SIZE` (default 1 GiB).
 - The admin uploads files one at a time; the admin page shows progress per file.
+- The stored content type is sniffed from the first 512 bytes. The browser's type and the
+  file extension are ignored, so an HTML file named `photo.jpg` is stored as `text/html`.
+- File names keep only the part after the last `/` or `\`, lose control characters and are
+  cut to 255 bytes. Names are for display and download only; object keys are
+  `bundles/{bundleID}/{fileID}` and never contain user input.
+- A password is stored as an argon2id hash (19 MiB, 2 passes, 1 lane: the OWASP baseline).
+- Two uploads racing at the file limit can both pass the count check. With one admin this
+  is accepted.
+
+### Upload failures
+
+| Failure | Result |
+|---|---|
+| Stream breaks or exceeds the size limit | The multipart upload is aborted; nothing is stored |
+| Object stored, database insert fails | The object is deleted; if that fails too, `link_dependency_errors_total{dependency="s3"}` rises and the key is logged |
+| File deleted, object delete fails | The row is gone and the file disappears; the object stays and is reported the same way |
 - Visitors see a gallery, can download any single file, or download everything as one zip.
 - Bundles expire after `LINK_DEFAULT_BUNDLE_EXPIRY` (default 7 days) unless the admin sets
   another date. `0` means no default expiry.

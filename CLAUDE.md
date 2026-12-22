@@ -10,7 +10,7 @@ production values; anything relaxed for local use must be opt-in and refused out
 ## Commands
 
     docker compose up --build        # local stack, http://localhost:8080/admin
-    go test -race ./...              # needs LINK_TEST_DATABASE_URL, LINK_TEST_REDIS_URL
+    go test -race ./...              # needs LINK_TEST_DATABASE_URL, _REDIS_URL, _S3_ENDPOINT
     golangci-lint run                # includes go vet
 
 ## Layout
@@ -56,5 +56,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
 - OIDC issuers are compared as exact strings. Never trim the trailing slash of LINK_OIDC_ISSUER.
 - go-redis v9 dials up to 5 times per connection by default (DialerRetries), separate from
   MaxRetries, and MaxRetries 0 means 3. A dead Redis cost 1.7s per request until both were set.
+- MinIO stopped publishing community images in Oct 2025; local and CI S3 is SeaweedFS (docs/adr/0006).
+  It reserves 7 volumes per bucket: tests share one bucket, never create one per test.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

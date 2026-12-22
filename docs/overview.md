@@ -42,7 +42,8 @@ flowchart LR
 - **Zip**: `/{code}/zip` → the app reads each object and streams a stored (uncompressed)
   zip. No temporary files.
 - **Upload**: admin browser → app → multipart upload to object storage. Memory use is
-  capped at part size × concurrency (16 MiB × 2 by default).
+  fixed regardless of file size: 16 MiB parts, 2 in flight, about 74 MiB of heap measured
+  ([adr/0001](adr/0001-upload-through-app.md#measured)).
 
 ## Data model
 

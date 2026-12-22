@@ -1,0 +1,83 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/kgh852/link/internal/links"
+)
+
+const foreignKeyViolation = "23503"
+
+const fileColumns = `id, link_id, object_key, name, size, content_type, position, created_at`
+
+func (s *Store) LinkByID(ctx context.Context, id int64) (links.Link, error) {
+	row := s.pool.QueryRow(ctx, `SELECT `+linkColumns+` FROM links WHERE id = $1`, id)
+	l, err := scanLink(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return links.Link{}, links.ErrNotFound
+	}
+	if err != nil {
+		return links.Link{}, fmt.Errorf("link by id: %w", err)
+	}
+	return l, nil
+}
+
+func (s *Store) CountFiles(ctx context.Context, linkID int64) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM files WHERE link_id = $1`, linkID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count files: %w", err)
+	}
+	return n, nil
+}
+
+func (s *Store) CreateFile(ctx context.Context, f links.File) (links.File, error) {
+	row := s.pool.QueryRow(ctx, `
+		INSERT INTO files (id, link_id, object_key, name, size, content_type, position)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING `+fileColumns,
+		f.ID, f.LinkID, f.ObjectKey, f.Name, f.Size, f.ContentType, f.Position)
+	created, err := scanFile(row)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+		return links.File{}, links.ErrNotFound
+	}
+	if err != nil {
+		return links.File{}, fmt.Errorf("create file: %w", err)
+	}
+	return created, nil
+}
+
+func (s *Store) FileByID(ctx context.Context, linkID int64, id uuid.UUID) (links.File, error) {
+	row := s.pool.QueryRow(ctx, `SELECT `+fileColumns+` FROM files WHERE link_id = $1 AND id = $2`, linkID, id)
+	f, err := scanFile(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return links.File{}, links.ErrNotFound
+	}
+	if err != nil {
+		return links.File{}, fmt.Errorf("file by id: %w", err)
+	}
+	return f, nil
+}
+
+func (s *Store) DeleteFile(ctx context.Context, linkID int64, id uuid.UUID) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM files WHERE link_id = $1 AND id = $2`, linkID, id)
+	if err != nil {
+		return fmt.Errorf("delete file: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return links.ErrNotFound
+	}
+	return nil
+}
+
+func scanFile(row pgx.Row) (links.File, error) {
+	var f links.File
+	err := row.Scan(&f.ID, &f.LinkID, &f.ObjectKey, &f.Name, &f.Size, &f.ContentType, &f.Position, &f.CreatedAt)
+	return f, err
+}
