@@ -26,7 +26,6 @@ func Open(redisURL string) (*redis.Client, error) {
 	}
 	opts.DialTimeout = dialTimeout
 	opts.ReadTimeout = ioTimeout
-	opts.WriteTimeout = ioTimeout
 	opts.MaxRetries = maxRetries
 	opts.DialerRetries = dialRetries
 	return redis.NewClient(opts), nil
