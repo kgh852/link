@@ -76,6 +76,20 @@ Every public request runs these checks in order:
 
 A zip download counts as one download.
 
+### Zip
+
+- The app reads each object from storage and writes it straight into the response, one
+  file after another, uncompressed (`Store`). Memory stays at the copy buffer, whatever
+  the bundle size; zip64 is used above 4 GiB.
+- The archive is named after the bundle title, or the code when there is none.
+- Entry names are made unique ignoring case (`a.jpg`, `A (2).JPG`), because macOS and
+  Windows file systems ignore case. Empty, `.` and `..` names become `file`.
+- If storage fails mid-stream, the connection is cut instead of finishing the response, so
+  the browser reports a failed download rather than saving a broken zip.
+  `link_dependency_errors_total{dependency="s3"}` rises and the error is logged.
+  A recipient closing the connection is neither counted nor logged.
+- See [adr/0009](adr/0009-stream-zip-through-the-app.md).
+
 The download limit is enforced by one `UPDATE ... WHERE download_count < max_downloads`, so
 concurrent downloads cannot overshoot it (tested: 20 concurrent requests, limit 5, exactly 5
 allowed). The count is always read from Postgres, never from the Redis cache.

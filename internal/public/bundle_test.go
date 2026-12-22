@@ -1,7 +1,12 @@
 package public_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -358,5 +363,77 @@ func TestThumbnailFailures(t *testing.T) {
 		if rec := newFixture("").get(path); rec.Code != want {
 			t.Errorf("%s: %d, want %d", path, rec.Code, want)
 		}
+	}
+}
+
+type fakeObjects map[string]string
+
+func (o fakeObjects) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	body, ok := o[key]
+	if !ok {
+		return nil, errors.New("no such key")
+	}
+	return io.NopCloser(strings.NewReader(body)), nil
+}
+
+func TestZipDownload(t *testing.T) {
+	f := newFixture("")
+
+	rec := f.get("/photos/zip")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	h := rec.Header()
+	_, params, _ := mime.ParseMediaType(h.Get("Content-Disposition"))
+	if h.Get("Content-Type") != "application/zip" || h.Get("Cache-Control") != "no-store" || params["filename"] != "<script>alert(1)</script>여행.zip" {
+		t.Errorf("headers %v", h)
+	}
+	r, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil || len(r.File) != 2 || r.File[0].Name != "바다.jpg" || r.File[1].Name != "계약서.pdf" {
+		t.Fatalf("zip %v err %v", r, err)
+	}
+	if f.repo.counted[1] != 1 || !strings.Contains(f.scrape(), `link_downloads_total{type="zip"} 1`) {
+		t.Errorf("counted %d, metrics:\n%s", f.repo.counted[1], f.scrape())
+	}
+}
+
+func TestZipRefusals(t *testing.T) {
+	cases := map[string]int{
+		"/secret/zip": http.StatusSeeOther,
+		"/used/zip":   http.StatusGone,
+		"/oldbun/zip": http.StatusGone,
+		"/blog/zip":   http.StatusNotFound,
+		"/nope/zip":   http.StatusNotFound,
+	}
+	for path, want := range cases {
+		rec := newFixture("").get(path)
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", path, rec.Code, want)
+		}
+		if want == http.StatusSeeOther && rec.Header().Get("Location") != "/secret" {
+			t.Errorf("%s: Location %q", path, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestZipAbortsTheConnectionWhenStorageFailsMidway(t *testing.T) {
+	f := newFixture("")
+	delete(f.objects, "d")
+
+	defer func() {
+		if r, _ := recover().(error); !errors.Is(r, http.ErrAbortHandler) {
+			t.Errorf("recovered %v, want http.ErrAbortHandler", r)
+		}
+		if !strings.Contains(f.scrape(), `link_dependency_errors_total{dependency="s3"} 1`) {
+			t.Error("storage failure not counted")
+		}
+	}()
+	f.get("/photos/zip")
+}
+
+func TestGalleryLinksTheZip(t *testing.T) {
+	if body := newFixture("").get("/photos").Body.String(); !strings.Contains(body, `href="/photos/zip"`) {
+		t.Errorf("zip link missing:\n%s", body)
 	}
 }

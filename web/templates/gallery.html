@@ -2,6 +2,7 @@
 <h1>{{.Link.Title}}</h1>
 <p class="meta">파일 {{len .Files}}개{{with .Link.ExpiresAt}} · {{.Format "2006-01-02 15:04"}} UTC까지{{end}}{{with .DownloadsLeft}} · 다운로드 {{.}}회 남음{{end}}</p>
 {{if .Files}}
+<p><a class="button" href="/{{.Link.Code}}/zip">전체 다운로드 (zip)</a></p>
 <ul class="files">
 {{range .Files}}<li><a href="/{{$.Link.Code}}/f/{{.ID}}" download>{{if .ThumbKey}}<img src="/{{$.Link.Code}}/t/{{.ID}}" width="{{.Width}}" height="{{.Height}}" loading="lazy" alt="{{.Name}}">{{else}}<span class="icon" aria-hidden="true"></span>{{end}}<span class="name">{{.Name}}</span><span class="size">{{bytes .Size}}</span></a></li>
 {{end}}</ul>

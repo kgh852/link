@@ -3,8 +3,10 @@ package links_test
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,6 +51,21 @@ func (r *fakeShareRepo) CountDownload(_ context.Context, linkID int64) (links.Li
 	return links.Link{ID: linkID, DownloadCount: r.counted[linkID]}, nil
 }
 
+const brokenBody = "<broken>"
+
+type fakeObjectReader map[string]string
+
+func (o fakeObjectReader) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	body, ok := o[key]
+	if !ok {
+		return nil, errors.New("no such key " + key)
+	}
+	if body == brokenBody {
+		return io.NopCloser(io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(errors.New("connection reset")))), nil
+	}
+	return io.NopCloser(strings.NewReader(body)), nil
+}
+
 type fakePresigner struct {
 	calls []string
 	views []string
@@ -82,6 +99,7 @@ func mustHash(p string) string {
 type sharingFixture struct {
 	repo      *fakeShareRepo
 	presigner *fakePresigner
+	objects   fakeObjectReader
 	sharing   *links.Sharing
 }
 
@@ -94,6 +112,7 @@ func newSharingFixture() *sharingFixture {
 			limit:   map[int64]int{},
 		},
 		presigner: &fakePresigner{},
+		objects:   fakeObjectReader{"bundles/1/photo": "jpeg bytes"},
 	}
 	f.sharing = links.NewSharing(links.SharingDeps{
 		Links: fakeResolver{
@@ -103,9 +122,11 @@ func newSharingFixture() *sharingFixture {
 			"secret": {ID: 4, Code: "secret", Kind: links.KindBundle, PasswordHash: lockHash},
 			"used":   {ID: 5, Code: "used", Kind: links.KindBundle, MaxDownloads: &limitOne, DownloadCount: 1},
 			"off":    {ID: 6, Code: "off", Kind: links.KindBundle, Disabled: true},
+			"empty":  {ID: 7, Code: "empty", Kind: links.KindBundle},
 		},
 		Repo:      f.repo,
 		Presigner: f.presigner,
+		Objects:   f.objects,
 		Now:       func() time.Time { return now },
 	})
 	return f

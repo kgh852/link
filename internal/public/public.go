@@ -26,6 +26,7 @@ type Sharing interface {
 	Download(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
 	Thumbnail(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
 	Unlock(ctx context.Context, code, password string) (links.Link, error)
+	Zip(ctx context.Context, code string, unlocked bool) (links.Archive, error)
 }
 
 type Deps struct {
@@ -58,6 +59,7 @@ func Mount(r chi.Router, deps Deps) {
 	r.Post("/{code}/unlock", h.unlock)
 	r.Get("/{code}/f/{fileID}", h.download)
 	r.Get("/{code}/t/{fileID}", h.thumbnail)
+	r.Get("/{code}/zip", h.zip)
 }
 
 func (h handlers) home(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -277,5 +278,43 @@ func TestUploadedImageGetsThumbnail(t *testing.T) {
 	}
 	if b := img.Bounds(); b.Dx() != 480 || b.Dy() != 360 {
 		t.Errorf("thumbnail %v, want 480x360", b)
+	}
+}
+
+func TestRecipientDownloadsTheWholeBundleAsZip(t *testing.T) {
+	endpoint := e2eBucket(t)
+	env := validEnv(storetest.New(t).URL, "")
+	env["LINK_S3_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = endpoint, "link-e2e", "true"
+	addr, _ := startApp(t, env)
+	site := "http://" + addr
+
+	_, created := post(t, site+"/api/bundles", "application/json", bytes.NewBufferString(`{"title":"여행","max_downloads":1}`))
+	big := bytes.Repeat([]byte("0123456789abcdef"), 6<<20/16)
+	for name, data := range map[string][]byte{"big.bin": big, "메모.txt": []byte("hello")} {
+		body, contentType := uploadBody(t, name, data)
+		if status, _ := post(t, fmt.Sprintf("%s/api/bundles/%d/files", site, int64(created["id"].(float64))), contentType, body); status != http.StatusCreated {
+			t.Fatalf("upload %s: %d", name, status)
+		}
+	}
+
+	got := send(t, http.MethodGet, fmt.Sprintf("%s/%s/zip", site, created["code"]), "", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("zip: %d", got.status)
+	}
+	r, err := zip.NewReader(strings.NewReader(got.body), int64(len(got.body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := map[string][]byte{}
+	for _, f := range r.File {
+		rc, _ := f.Open()
+		entries[f.Name], _ = io.ReadAll(rc)
+		_ = rc.Close()
+	}
+	if !bytes.Equal(entries["big.bin"], big) || string(entries["메모.txt"]) != "hello" || len(entries) != 2 {
+		t.Errorf("entries: %d, big %d bytes", len(entries), len(entries["big.bin"]))
+	}
+	if again := send(t, http.MethodGet, fmt.Sprintf("%s/%s/zip", site, created["code"]), "", ""); again.status != http.StatusGone {
+		t.Errorf("second zip: %d, want 410 after the one allowed download", again.status)
 	}
 }

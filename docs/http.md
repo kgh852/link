@@ -11,7 +11,7 @@
 | GET | `/{code}/f/{fileID}` | Counts a download, `302` to a presigned GET (`attachment`, `no-store`). Locked: `303` to `/{code}` |
 | GET | `/static/*` | Stylesheet, embedded in the binary |
 | GET | `/{code}/t/{fileID}` | `302` to the thumbnail's presigned GET (`inline`). Not counted as a download. Locked, or no thumbnail: `404` |
-| GET | `/{code}/zip` | Streams every file as one zip |
+| GET | `/{code}/zip` | Streams every file as one zip, counted as one download. Locked: `303` to the gallery. No files: `404` |
 
 Unknown code: `404` page. Disabled, expired or over the download limit: `410` page.
 A failed lookup returns `500` without details; the cause is logged. All pages are HTML,

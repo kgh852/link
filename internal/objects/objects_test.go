@@ -147,3 +147,29 @@ func TestDelete(t *testing.T) {
 		t.Errorf("deleting a missing key: %v", err)
 	}
 }
+
+func TestGetStreamsWhatWasStored(t *testing.T) {
+	b, _, prefix := setup(t)
+	want := bytes.Repeat([]byte("0123456789abcdef"), 40*mib/16)
+	if err := b.Put(t.Context(), prefix+"multi", bytes.NewReader(want), "application/octet-stream"); err != nil {
+		t.Fatal(err)
+	}
+
+	body, err := b.Get(t.Context(), prefix+"multi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = body.Close() }()
+	got, err := io.ReadAll(body)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Errorf("read %d bytes, err %v, want %d identical bytes", len(got), err, len(want))
+	}
+}
+
+func TestGetMissingObject(t *testing.T) {
+	b, _, prefix := setup(t)
+
+	if _, err := b.Get(t.Context(), prefix+"nope"); err == nil {
+		t.Error("want an error for a missing key")
+	}
+}

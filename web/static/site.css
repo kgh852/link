@@ -10,4 +10,5 @@ h1 { font-size: 1.5rem; margin-bottom: .25rem; word-break: break-word; }
 .files .size { color: GrayText; white-space: nowrap; }
 form { display: grid; gap: .5rem; max-width: 20rem; }
 input, button { font: inherit; padding: .5rem; }
+.button { display: inline-block; padding: .5rem 1rem; border: 1px solid currentColor; border-radius: .25rem; text-decoration: none; }
 .error { color: #c0392b; margin: 0; }

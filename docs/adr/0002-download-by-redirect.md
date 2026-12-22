@@ -16,7 +16,8 @@ Files can be up to 1 GiB. The app runs with a 256 MiB memory limit on a small cl
 Redirect single-file downloads and thumbnails to presigned GET URLs valid for
 `LINK_PRESIGN_TTL` (10 minutes). The file name is set with `ResponseContentDisposition`.
 
-Zip downloads are the exception: the app streams them because there is no object to sign.
+Zip downloads are the exception: the app streams them because there is no object to sign
+([0009](0009-stream-zip-through-the-app.md)).
 
 ## Costs
 

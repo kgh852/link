@@ -2,6 +2,7 @@ package public
 
 import (
 	"errors"
+	"mime"
 	"net/http"
 	"net/url"
 
@@ -108,6 +109,38 @@ func (h handlers) thumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, url, http.StatusFound)
+}
+
+func (h handlers) zip(w http.ResponseWriter, r *http.Request) {
+	l, err := h.Links.Resolve(r.Context(), chi.URLParam(r, "code"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	archive, err := h.Sharing.Zip(r.Context(), l.Code, h.cookies.valid(r, l))
+	if errors.Is(err, links.ErrLocked) {
+		http.Redirect(w, r, bundlePath(l), http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": archive.Name}))
+	w.Header().Set("Cache-Control", "no-store")
+	h.Metrics.Download("zip")
+	if err := archive.Write(r.Context(), w); err != nil {
+		h.abortZip(r, err)
+	}
+}
+
+func (h handlers) abortZip(r *http.Request, err error) {
+	if r.Context().Err() == nil {
+		h.Metrics.DependencyError("s3")
+		h.Logger.Warn("zip download aborted", "error", err)
+	}
+	panic(http.ErrAbortHandler)
 }
 
 func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
