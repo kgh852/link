@@ -47,8 +47,10 @@ jobs:
       - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f
         with:
           go-version-file: go.mod
-      - run: timeout 60 sh -c 'until curl -sf http://localhost:8333/ >/dev/null; do sleep 1; done'
+      - run: timeout 60 sh -c 'until curl -sf -X PUT http://localhost:8333/ready && curl -sf -X PUT --data x http://localhost:8333/ready/probe; do sleep 1; done'
       - run: go test -race -count=1 ./...
+      - if: failure()
+        run: docker logs s3 2>&1 | tail -80
 
   image:
     needs: test
