@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -151,4 +152,96 @@ func (p *partRecorder) sizes() []int64 {
 	slices.Sort(sorted)
 	slices.Reverse(sorted)
 	return sorted
+}
+
+func e2eBucket(t *testing.T) string {
+	t.Helper()
+	endpoint := os.Getenv("LINK_TEST_S3_ENDPOINT")
+	if endpoint == "" {
+		t.Skip("LINK_TEST_S3_ENDPOINT not set")
+	}
+	bucket := "link-e2e"
+	client := objects.NewClient(objects.Options{Endpoint: endpoint, Region: "us-east-1", AccessKey: "a", SecretKey: "b", PathStyle: true})
+	_, err := client.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: &bucket})
+	var owned *types.BucketAlreadyOwnedByYou
+	if err != nil && !errors.As(err, &owned) {
+		t.Fatal(err)
+	}
+	return endpoint
+}
+
+type reply struct {
+	status   int
+	location string
+	cookies  []*http.Cookie
+	body     string
+}
+
+func send(t *testing.T, method, url, contentType, body string, cookies ...*http.Cookie) reply {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	resp, err := (&http.Client{CheckRedirect: noRedirect}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reply{status: resp.StatusCode, location: resp.Header.Get("Location"), cookies: resp.Cookies(), body: string(data)}
+}
+
+func TestRecipientUnlocksAndDownloadsOnce(t *testing.T) {
+	endpoint := e2eBucket(t)
+	internal := recordParts(t, endpoint)
+	env := validEnv(storetest.New(t).URL, "")
+	env["LINK_S3_ENDPOINT"], env["LINK_S3_PUBLIC_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = internal.url, endpoint, "link-e2e", "true"
+	addr, _ := startApp(t, env)
+	site := "http://" + addr
+
+	status, created := post(t, site+"/api/bundles", "application/json", bytes.NewBufferString(`{"title":"Trip","password":"pw","max_downloads":1}`))
+	if status != http.StatusCreated {
+		t.Fatalf("create: %d %v", status, created)
+	}
+	code := created["code"].(string)
+	body, contentType := uploadBody(t, "바다.txt", []byte("sea water"))
+	status, file := post(t, fmt.Sprintf("%s/api/bundles/%d/files", site, int64(created["id"].(float64))), contentType, body)
+	if status != http.StatusCreated {
+		t.Fatalf("upload: %d %v", status, file)
+	}
+	download := fmt.Sprintf("%s/%s/f/%s", site, code, file["id"])
+
+	if page := send(t, http.MethodGet, site+"/"+code, "", "").body; !strings.Contains(page, "/"+code+"/unlock") {
+		t.Fatalf("locked bundle did not show the form: %s", page)
+	}
+	if resp := send(t, http.MethodGet, download, "", ""); resp.status != http.StatusSeeOther {
+		t.Fatalf("locked download: %d", resp.status)
+	}
+	unlocked := send(t, http.MethodPost, site+"/"+code+"/unlock", "application/x-www-form-urlencoded", "password=pw")
+	if unlocked.status != http.StatusSeeOther || len(unlocked.cookies) != 1 {
+		t.Fatalf("unlock: %d %v", unlocked.status, unlocked.cookies)
+	}
+	cookie := unlocked.cookies[0]
+	if page := send(t, http.MethodGet, site+"/"+code, "", "", cookie).body; !strings.Contains(page, "바다.txt") {
+		t.Fatalf("gallery after unlock: %s", page)
+	}
+
+	first := send(t, http.MethodGet, download, "", "", cookie)
+	location := first.location
+	if first.status != http.StatusFound || !strings.HasPrefix(location, endpoint+"/link-e2e/") {
+		t.Fatalf("download: %d %q", first.status, location)
+	}
+	if got := send(t, http.MethodGet, location, "", "").body; got != "sea water" {
+		t.Errorf("presigned URL served %q", got)
+	}
+	if again := send(t, http.MethodGet, download, "", "", cookie); again.status != http.StatusGone {
+		t.Errorf("second download with max_downloads 1: %d, want 410", again.status)
+	}
 }

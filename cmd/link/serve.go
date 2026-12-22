@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -61,11 +62,18 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		mountAdmin(router, cfg, db, linkService, m, logger)
 	}
 	public.Mount(router, public.Deps{
-		Links:   linkService,
-		Metrics: m,
-		Logger:  logger,
-		Now:     time.Now,
-		HomeURL: cfg.HomeURL,
+		Links: linkService,
+		Sharing: links.NewSharing(links.SharingDeps{
+			Links:     linkService,
+			Repo:      db,
+			Presigner: objects.NewPresigner(s3Client(cfg, cfg.S3.PublicEndpoint), cfg.S3.Bucket, cfg.PresignTTL),
+			Now:       time.Now,
+		}),
+		Metrics:      m,
+		Logger:       logger,
+		Now:          time.Now,
+		HomeURL:      cfg.HomeURL,
+		UnlockSecret: cfg.SessionSecret,
 	})
 
 	endpoints, err := listen(ctx, logger, cfg.HTTPAddr, router, cfg.MetricsAddr, m.Handler())
@@ -127,14 +135,8 @@ func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Clien
 
 func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, m *metrics.Metrics, logger *slog.Logger) {
 	logger.Warn("admin API is open without login because LINK_DEV_ADMIN_BYPASS is set")
-	bucket := objects.New(objects.NewClient(objects.Options{
-		Endpoint:  cfg.S3.Endpoint,
-		Region:    cfg.S3.Region,
-		Bucket:    cfg.S3.Bucket,
-		AccessKey: cfg.S3.AccessKey,
-		SecretKey: cfg.S3.SecretKey,
-		PathStyle: cfg.S3.ForcePathStyle,
-	}), cfg.S3.Bucket, objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
+	bucket := objects.New(s3Client(cfg, cfg.S3.Endpoint), cfg.S3.Bucket,
+		objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
 	admin.Mount(router, admin.Deps{
 		Bundles: linkService,
 		Files: links.NewFiles(links.FilesDeps{
@@ -151,6 +153,17 @@ func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkServi
 		Logger:         logger,
 		BaseURL:        cfg.BaseURL,
 		MaxUploadBytes: cfg.Upload.MaxFileSize + multipartOverhead,
+	})
+}
+
+func s3Client(cfg config.Config, endpoint string) *s3.Client {
+	return objects.NewClient(objects.Options{
+		Endpoint:  endpoint,
+		Region:    cfg.S3.Region,
+		Bucket:    cfg.S3.Bucket,
+		AccessKey: cfg.S3.AccessKey,
+		SecretKey: cfg.S3.SecretKey,
+		PathStyle: cfg.S3.ForcePathStyle,
 	})
 }
 

@@ -46,6 +46,7 @@ type Config struct {
 
 type S3 struct {
 	Endpoint       string
+	PublicEndpoint string
 	Region         string
 	Bucket         string
 	AccessKey      string
@@ -79,6 +80,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		RedisURL:    r.required("LINK_REDIS_URL"),
 		S3: S3{
 			Endpoint:       r.absoluteURL("LINK_S3_ENDPOINT"),
+			PublicEndpoint: r.optionalURL("LINK_S3_PUBLIC_ENDPOINT"),
 			Region:         r.required("LINK_S3_REGION"),
 			Bucket:         r.required("LINK_S3_BUCKET"),
 			AccessKey:      r.required("LINK_S3_ACCESS_KEY"),
@@ -115,6 +117,9 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		MigrateOnStart:       r.boolean("LINK_MIGRATE_ON_START", true),
 		DevAdminBypass:       r.boolean("LINK_DEV_ADMIN_BYPASS", false),
 	}
+	if cfg.S3.PublicEndpoint == "" {
+		cfg.S3.PublicEndpoint = cfg.S3.Endpoint
+	}
 	r.check(cfg.allowsDevBypass(), "LINK_DEV_ADMIN_BYPASS", "only allowed when LINK_BASE_URL is http://localhost")
 	r.check(cfg.allowsSessionSecret(), "LINK_SESSION_SECRET", "the .env.example value is only allowed when LINK_BASE_URL is http://localhost")
 	r.check(cfg.Upload.PartSize >= minPartSize && cfg.Upload.PartSize <= maxPartSize, "LINK_UPLOAD_PART_SIZE", "S3 parts must be 5MiB to 5GiB")
@@ -135,7 +140,7 @@ func (c Config) isLocalhost() bool {
 }
 
 func (s S3) Origin() string {
-	u, err := url.Parse(s.Endpoint)
+	u, err := url.Parse(s.PublicEndpoint)
 	if err != nil {
 		return ""
 	}
@@ -148,6 +153,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("database_url", redactURL(c.DatabaseURL)),
 		slog.String("redis_url", redactURL(c.RedisURL)),
 		slog.String("s3_endpoint", c.S3.Endpoint),
+		slog.String("s3_public_endpoint", c.S3.PublicEndpoint),
 		slog.String("s3_bucket", c.S3.Bucket),
 		slog.String("oidc_issuer", c.OIDC.Issuer),
 		slog.String("http_addr", c.HTTPAddr),

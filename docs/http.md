@@ -7,13 +7,17 @@
 | GET | `/` | `302` to `LINK_HOME_URL`, or `404` when it is empty |
 | GET | `/robots.txt` | `Disallow: /` for every crawler, so shared links stay out of search results |
 | GET | `/{code}` | URL link: `302` to target with `Cache-Control: no-store`. Bundle: gallery, or password form if locked |
-| POST | `/{code}/unlock` | Checks the password, sets the unlock cookie, `303` back to `/{code}` |
-| GET | `/{code}/f/{fileID}` | Counts a download, `302` to a presigned GET (`attachment`) |
+| POST | `/{code}/unlock` | Right password: sets the unlock cookie, `303` back to `/{code}`. Wrong: `403` with the form again. Body over 4 KiB `413`, malformed `400` |
+| GET | `/{code}/f/{fileID}` | Counts a download, `302` to a presigned GET (`attachment`, `no-store`). Locked: `303` to `/{code}` |
+| GET | `/static/*` | Stylesheet, embedded in the binary |
 | GET | `/{code}/t/{fileID}` | `302` to the thumbnail's presigned GET |
 | GET | `/{code}/zip` | Streams every file as one zip |
 
 Unknown code: `404` page. Disabled, expired or over the download limit: `410` page.
-A failed lookup returns `500` without details; the cause is logged.
+A failed lookup returns `500` without details; the cause is logged. All pages are HTML,
+`no-store`, and in Korean, since recipients are. Titles and file names are escaped by
+`html/template`. A bundle whose downloads are used up still shows its gallery; only
+downloads return `410`.
 
 `no-store` keeps browsers from remembering the redirect, so disabling a link or changing
 its target applies to people who opened it before.

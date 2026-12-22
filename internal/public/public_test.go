@@ -36,22 +36,38 @@ func (f fakeResolver) Resolve(_ context.Context, code string) (links.Link, error
 type fixture struct {
 	router  chi.Router
 	metrics *metrics.Metrics
+	repo    *fakeShareRepo
+	clock   *time.Time
 }
 
 func newFixture(homeURL string) fixture {
 	past := now.Add(-time.Hour)
-	f := fixture{router: chi.NewRouter(), metrics: metrics.New("test")}
+	return newFixtureWith(homeURL, fakeResolver{
+		"blog":   {Code: "blog", Kind: links.KindURL, TargetURL: "https://example.com/post?id=1"},
+		"old":    {Code: "old", Kind: links.KindURL, TargetURL: "https://example.com", ExpiresAt: &past},
+		"off":    {Code: "off", Kind: links.KindURL, TargetURL: "https://example.com", Disabled: true},
+		"photos": {ID: 1, Code: "photos", Kind: links.KindBundle, Title: "<script>alert(1)</script>여행"},
+		"secret": {ID: 2, Code: "secret", Kind: links.KindBundle, Title: "Secret", PasswordHash: secretHash},
+		"other":  {ID: 3, Code: "other", Kind: links.KindBundle, Title: "Other", PasswordHash: secretHash},
+		"used":   {ID: 4, Code: "used", Kind: links.KindBundle, Title: "Used", MaxDownloads: &one, DownloadCount: 1},
+		"oldbun": {ID: 5, Code: "oldbun", Kind: links.KindBundle, ExpiresAt: &past},
+	})
+}
+
+func newFixtureWith(homeURL string, resolver fakeResolver) fixture {
+	clock := now
+	f := fixture{router: chi.NewRouter(), metrics: metrics.New("test"), clock: &clock, repo: &fakeShareRepo{counted: map[int64]int{}}}
+	nowFn := func() time.Time { return *f.clock }
 	public.Mount(f.router, public.Deps{
-		Links: fakeResolver{
-			"blog":   {Code: "blog", Kind: links.KindURL, TargetURL: "https://example.com/post?id=1"},
-			"old":    {Code: "old", Kind: links.KindURL, TargetURL: "https://example.com", ExpiresAt: &past},
-			"off":    {Code: "off", Kind: links.KindURL, TargetURL: "https://example.com", Disabled: true},
-			"photos": {Code: "photos", Kind: links.KindBundle},
-		},
-		Metrics: f.metrics,
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now:     func() time.Time { return now },
-		HomeURL: homeURL,
+		Links: resolver,
+		Sharing: links.NewSharing(links.SharingDeps{
+			Links: resolver, Repo: f.repo, Presigner: fakePresigner{}, Now: nowFn,
+		}),
+		Metrics:      f.metrics,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:          nowFn,
+		HomeURL:      homeURL,
+		UnlockSecret: []byte("0123456789abcdef0123456789abcdef"),
 	})
 	return f
 }
@@ -92,7 +108,6 @@ func TestUnavailableLinks(t *testing.T) {
 		"/missing": http.StatusNotFound,
 		"/old":     http.StatusGone,
 		"/off":     http.StatusGone,
-		"/photos":  http.StatusNotFound,
 		"/broken":  http.StatusInternalServerError,
 	}
 	for path, want := range cases {

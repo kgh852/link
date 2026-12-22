@@ -71,3 +71,13 @@ func TestRedirectsCountedByKind(t *testing.T) {
 		t.Errorf("redirect not counted:\n%s", scrape(t, m))
 	}
 }
+
+func TestDownloadsCountedByType(t *testing.T) {
+	m := metrics.New("test")
+
+	m.Download("file")
+
+	if !strings.Contains(scrape(t, m), `link_downloads_total{type="file"} 1`) {
+		t.Errorf("download not counted:\n%s", scrape(t, m))
+	}
+}

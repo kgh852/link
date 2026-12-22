@@ -1,0 +1,11 @@
+{{template "head" .Link.Title}}
+<h1>{{.Link.Title}}</h1>
+<p class="meta">파일 {{len .Files}}개{{with .Link.ExpiresAt}} · {{.Format "2006-01-02 15:04"}} UTC까지{{end}}{{with .DownloadsLeft}} · 다운로드 {{.}}회 남음{{end}}</p>
+{{if .Files}}
+<ul class="files">
+{{range .Files}}<li><a href="/{{$.Link.Code}}/f/{{.ID}}" download><span class="name">{{.Name}}</span><span class="size">{{bytes .Size}}</span></a></li>
+{{end}}</ul>
+{{else}}
+<p>아직 올라온 파일이 없습니다.</p>
+{{end}}
+{{template "foot"}}

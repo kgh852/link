@@ -19,7 +19,7 @@ is `http://localhost`.
 | `LINK_BASE_URL` | | `https://go.rlarngus.club` | Short links and the OIDC redirect URL |
 | `LINK_DATABASE_URL` | yes | `postgres://link:***@host:5432/link?sslmode=disable` | Pool is fixed at 4 connections; add `pool_max_conns=N` to change it. Keep replicas × N under the server's `max_connections`. |
 | `LINK_REDIS_URL` | yes | `redis://:***@host:6379/1` | Use a DB number no other app uses. Redis being down does not stop startup or redirects, see [adr/0005](adr/0005-redis-is-a-cache.md). |
-| `LINK_S3_ENDPOINT` | | `https://<ns>.compat.objectstorage.ap-tokyo-1.oraclecloud.com` | `http://seaweedfs:8333` locally. Its origin is allowed in the CSP `img-src`. |
+| `LINK_S3_ENDPOINT` | | `https://<ns>.compat.objectstorage.ap-tokyo-1.oraclecloud.com` | `http://s3:8333` in compose. Used by the app only; browsers get `LINK_S3_PUBLIC_ENDPOINT`. |
 | `LINK_S3_REGION` | | `ap-tokyo-1` | |
 | `LINK_S3_BUCKET` | | `link` | |
 | `LINK_S3_ACCESS_KEY` | yes | | |
@@ -39,6 +39,7 @@ is `http://localhost`.
 | `LINK_LOG_FORMAT` | `json` | `json`, `text` |
 | `LINK_ADMIN_GROUP` | `lab-admins` | Required value in the ID token `groups` claim |
 | `LINK_S3_FORCE_PATH_STYLE` | `true` | OCI needs `true` |
+| `LINK_S3_PUBLIC_ENDPOINT` | `LINK_S3_ENDPOINT` | Host put into presigned download URLs and the CSP `img-src`, i.e. the address browsers use. Only differs locally, where the app reaches `http://s3:8333` and the browser `http://localhost:8333`. Leave empty on OCI. |
 | `LINK_PRESIGN_TTL` | `10m` | Lifetime of download URLs |
 | `LINK_UPLOAD_PART_SIZE` | `16MiB` | 5MiB to 5GiB (S3 part limits), checked at startup. Upload memory grows with part size × concurrency; measured about 74 MiB heap at the defaults ([adr/0001](adr/0001-upload-through-app.md#measured)) |
 | `LINK_UPLOAD_CONCURRENCY` | `2` | |

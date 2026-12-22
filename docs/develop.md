@@ -22,9 +22,12 @@ refuses it, and the example `LINK_SESSION_SECRET`, for any base URL other than
 Try an upload:
 
 ```sh
-id=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"title":"Test"}' localhost:8080/api/bundles | jq .id)
-curl -s -F "file=@photo.jpg" localhost:8080/api/bundles/$id/files
+curl -s -X POST -H 'Content-Type: application/json' -d '{"title":"Test","password":"pw"}' localhost:8080/api/bundles
+curl -s -F "file=@photo.jpg" localhost:8080/api/bundles/<id>/files
 ```
+
+Then open `http://localhost:8080/<code>` in a browser. Downloads go to SeaweedFS on
+`localhost:8333` through `LINK_S3_PUBLIC_ENDPOINT`.
 
 CI runs the same flow from a fresh `.env.example` in the `compose` job.
 

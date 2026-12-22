@@ -293,3 +293,30 @@ func TestExampleSessionSecretMatchesEnvExample(t *testing.T) {
 		t.Error(".env.example does not use config.ExampleSessionSecret, so the guard would not catch it")
 	}
 }
+
+func TestS3PublicEndpointDefaultsToEndpoint(t *testing.T) {
+	cfg, err := load(with(map[string]string{"LINK_S3_ENDPOINT": "http://s3:8333"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3.PublicEndpoint != "http://s3:8333" {
+		t.Errorf("PublicEndpoint = %q, want the endpoint when unset", cfg.S3.PublicEndpoint)
+	}
+}
+
+func TestS3PublicEndpointDrivesTheBrowserOrigin(t *testing.T) {
+	cfg, err := load(with(map[string]string{"LINK_S3_ENDPOINT": "http://s3:8333", "LINK_S3_PUBLIC_ENDPOINT": "http://localhost:8333"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3.PublicEndpoint != "http://localhost:8333" || cfg.S3.Origin() != "http://localhost:8333" {
+		t.Errorf("PublicEndpoint %q Origin %q", cfg.S3.PublicEndpoint, cfg.S3.Origin())
+	}
+}
+
+func TestS3PublicEndpointMustBeAbsolute(t *testing.T) {
+	_, err := load(with(map[string]string{"LINK_S3_PUBLIC_ENDPOINT": "localhost:8333"}))
+	if err == nil || !strings.Contains(err.Error(), "LINK_S3_PUBLIC_ENDPOINT") {
+		t.Errorf("got %v", err)
+	}
+}

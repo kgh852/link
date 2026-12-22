@@ -88,7 +88,7 @@ A panic in a handler returns `500`, is logged with the request ID, and is counte
 |---|---|---|
 | `link_http_requests_total` | counter | `route`, `method`, `code` |
 | `link_http_request_duration_seconds` | histogram | `route` |
-| `link_redirects_total` | counter | `kind` (`url`, `bundle`) |
+| `link_redirects_total` | counter | `kind`: `url` redirects, `bundle` gallery views (not password forms) |
 | `link_downloads_total` | counter | `type` (`file`, `zip`) |
 | `link_upload_bytes_total` | counter | |
 | `link_clicks_dropped_total` | counter | |
