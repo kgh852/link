@@ -81,3 +81,37 @@ func scanFile(row pgx.Row) (links.File, error) {
 	err := row.Scan(&f.ID, &f.LinkID, &f.ObjectKey, &f.Name, &f.Size, &f.ContentType, &f.Position, &f.CreatedAt)
 	return f, err
 }
+
+func (s *Store) FilesByLink(ctx context.Context, linkID int64) ([]links.File, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+fileColumns+` FROM files WHERE link_id = $1 ORDER BY position, created_at`, linkID)
+	if err != nil {
+		return nil, fmt.Errorf("files by link: %w", err)
+	}
+	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (links.File, error) { return scanFile(row) })
+	if err != nil {
+		return nil, fmt.Errorf("files by link: %w", err)
+	}
+	return files, nil
+}
+
+func (s *Store) CountDownload(ctx context.Context, linkID int64) (links.Link, error) {
+	row := s.pool.QueryRow(ctx, `
+		UPDATE links SET download_count = download_count + 1
+		WHERE id = $1 AND (max_downloads IS NULL OR download_count < max_downloads)
+		RETURNING `+linkColumns, linkID)
+	l, err := scanLink(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return links.Link{}, s.whyNotCounted(ctx, linkID)
+	}
+	if err != nil {
+		return links.Link{}, fmt.Errorf("count download: %w", err)
+	}
+	return l, nil
+}
+
+func (s *Store) whyNotCounted(ctx context.Context, linkID int64) error {
+	if _, err := s.LinkByID(ctx, linkID); err != nil {
+		return err
+	}
+	return links.ErrDownloadLimit
+}

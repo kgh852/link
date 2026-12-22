@@ -107,3 +107,79 @@ func TestCreateFileForMissingLink(t *testing.T) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestFilesByLinkInPositionOrder(t *testing.T) {
+	s := migrated(t)
+	a, b := bundle(t, s, "a"), bundle(t, s, "b")
+	second := addFile(t, s, a.ID, 1)
+	first := addFile(t, s, a.ID, 0)
+	addFile(t, s, b.ID, 0)
+
+	files, err := s.FilesByLink(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].ID != first.ID || files[1].ID != second.ID {
+		t.Errorf("got %+v", files)
+	}
+}
+
+func TestCountDownloadStopsAtTheLimit(t *testing.T) {
+	s := migrated(t)
+	limit := 2
+	l, err := s.CreateLink(t.Context(), links.Link{Code: "lim", Kind: links.KindBundle, Title: "x", MaxDownloads: &limit})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for want := 1; want <= 2; want++ {
+		got, err := s.CountDownload(t.Context(), l.ID)
+		if err != nil || got.DownloadCount != want {
+			t.Fatalf("download %d: count %d, %v", want, got.DownloadCount, err)
+		}
+	}
+	if _, err := s.CountDownload(t.Context(), l.ID); !errors.Is(err, links.ErrDownloadLimit) {
+		t.Errorf("third download: err = %v, want ErrDownloadLimit", err)
+	}
+}
+
+func TestCountDownloadIsAtomicUnderConcurrency(t *testing.T) {
+	s := migrated(t)
+	limit := 5
+	l, err := s.CreateLink(t.Context(), links.Link{Code: "race", Kind: links.KindBundle, Title: "x", MaxDownloads: &limit})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	results := make(chan error, 20)
+	for range 20 {
+		go func() {
+			_, err := s.CountDownload(t.Context(), l.ID)
+			results <- err
+		}()
+	}
+	allowed := 0
+	for range 20 {
+		if err := <-results; err == nil {
+			allowed++
+		} else if !errors.Is(err, links.ErrDownloadLimit) {
+			t.Fatal(err)
+		}
+	}
+	if allowed != 5 {
+		t.Errorf("%d downloads allowed, want exactly 5", allowed)
+	}
+}
+
+func TestCountDownloadWithoutLimitAndUnknownLink(t *testing.T) {
+	s := migrated(t)
+	b := bundle(t, s, "free")
+	for range 3 {
+		if _, err := s.CountDownload(t.Context(), b.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.CountDownload(t.Context(), b.ID+1000); !errors.Is(err, links.ErrNotFound) {
+		t.Errorf("unknown link: err = %v", err)
+	}
+}

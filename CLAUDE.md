@@ -59,5 +59,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
 - MinIO stopped publishing community images in Oct 2025; local and CI S3 is SeaweedFS (docs/adr/0006).
   It reserves 7 volumes per bucket and defaults to 10 volumes: run it with
   `-volume.max=100 -master.volumeSizeLimitMB=64` and never create a bucket per test.
+- curl in Git Bash on Windows sends non-ASCII arguments in CP949, so Korean file names
+  arrive broken. Test them from Go or Python, which send UTF-8.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

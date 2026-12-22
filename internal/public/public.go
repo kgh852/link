@@ -2,15 +2,17 @@ package public
 
 import (
 	"context"
-	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/kgh852/link/internal/links"
 	"github.com/kgh852/link/internal/metrics"
+	"github.com/kgh852/link/web"
 )
 
 const robots = "User-agent: *\nDisallow: /\n"
@@ -19,28 +21,46 @@ type Resolver interface {
 	Resolve(ctx context.Context, code string) (links.Link, error)
 }
 
+type Sharing interface {
+	Open(ctx context.Context, code string, unlocked bool) (links.Gallery, error)
+	Download(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
+	Unlock(ctx context.Context, code, password string) (links.Link, error)
+}
+
 type Deps struct {
-	Links   Resolver
-	Metrics *metrics.Metrics
-	Logger  *slog.Logger
-	Now     func() time.Time
-	HomeURL string
+	Links        Resolver
+	Sharing      Sharing
+	Metrics      *metrics.Metrics
+	Logger       *slog.Logger
+	Now          func() time.Time
+	HomeURL      string
+	UnlockSecret []byte
 }
 
 type handlers struct {
 	Deps
+	pages   pages
+	cookies unlockCookies
 }
 
 func Mount(r chi.Router, deps Deps) {
-	h := handlers{deps}
+	h := handlers{
+		Deps:    deps,
+		pages:   newPages(),
+		cookies: unlockCookies{secret: deps.UnlockSecret, now: deps.Now},
+	}
+	static, _ := fs.Sub(web.FS, "static")
 	r.Get("/", h.home)
 	r.Get("/robots.txt", h.robots)
+	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServerFS(static)))
 	r.Get("/{code}", h.open)
+	r.Post("/{code}/unlock", h.unlock)
+	r.Get("/{code}/f/{fileID}", h.download)
 }
 
 func (h handlers) home(w http.ResponseWriter, r *http.Request) {
 	if h.HomeURL == "" {
-		http.NotFound(w, r)
+		h.pages.notFound(w)
 		return
 	}
 	http.Redirect(w, r, h.HomeURL, http.StatusFound)
@@ -53,35 +73,19 @@ func (h handlers) robots(w http.ResponseWriter, _ *http.Request) {
 
 func (h handlers) open(w http.ResponseWriter, r *http.Request) {
 	l, err := h.Links.Resolve(r.Context(), chi.URLParam(r, "code"))
-	if err == nil {
-		err = l.Viewable(h.Now())
-	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	switch l.Kind {
-	case links.KindURL:
-		h.redirect(w, r, l)
-	default:
-		http.NotFound(w, r)
+	if l.Kind == links.KindBundle {
+		h.gallery(w, r, l)
+		return
 	}
-}
-
-func (h handlers) redirect(w http.ResponseWriter, r *http.Request, l links.Link) {
+	if err := l.Viewable(h.Now()); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, l.TargetURL, http.StatusFound)
 	h.Metrics.Redirect(string(l.Kind))
-}
-
-func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, links.ErrNotFound):
-		http.NotFound(w, r)
-	case errors.Is(err, links.ErrGone):
-		http.Error(w, "This link is no longer available.", http.StatusGone)
-	default:
-		h.Logger.ErrorContext(r.Context(), "resolve link", "error", err)
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-	}
 }

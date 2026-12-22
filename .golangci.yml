@@ -18,6 +18,9 @@ linters:
       - path: internal/config/example\.go
         linters: [gosec]
         text: G101
+      - path: internal/public/bundle\.go
+        linters: [gosec]
+        text: G710
 
 formatters:
   enable:

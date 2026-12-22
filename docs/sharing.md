@@ -67,10 +67,16 @@ Every public request runs these checks in order:
 
 A zip download counts as one download.
 
+The download limit is enforced by one `UPDATE ... WHERE download_count < max_downloads`, so
+concurrent downloads cannot overshoot it (tested: 20 concurrent requests, limit 5, exactly 5
+allowed). The count is always read from Postgres, never from the Redis cache.
+
 ## Passwords
 
 - Stored as argon2id hashes.
-- `POST /{code}/unlock` sets a signed cookie for that code only, valid for 12 hours.
+- `POST /{code}/unlock` sets a signed cookie for that code only, valid for 12 hours
+  ([adr/0007](adr/0007-stateless-unlock-cookie.md)). It is `HttpOnly`, `Secure`,
+  `SameSite=Lax` and scoped to `Path=/{code}`. Changing the password ends every unlock.
 - Unlock attempts are limited to 5 per minute per client IP.
 
 ## Expiry and cleanup
