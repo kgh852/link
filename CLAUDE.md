@@ -57,6 +57,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
 - go-redis v9 dials up to 5 times per connection by default (DialerRetries), separate from
   MaxRetries, and MaxRetries 0 means 3. A dead Redis cost 1.7s per request until both were set.
 - MinIO stopped publishing community images in Oct 2025; local and CI S3 is SeaweedFS (docs/adr/0006).
-  It reserves 7 volumes per bucket: tests share one bucket, never create one per test.
+  It reserves 7 volumes per bucket and defaults to 10 volumes: run it with
+  `-volume.max=100 -master.volumeSizeLimitMB=64` and never create a bucket per test.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

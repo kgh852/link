@@ -33,14 +33,15 @@ own `link_test_*` database and drops it afterwards. Without the compose stack:
 ```sh
 docker run -d --name link-pg-test -e POSTGRES_USER=link -e POSTGRES_PASSWORD=link -p 55432:5432 postgres:18
 docker run -d --name link-redis-test -p 56379:6379 redis:8-alpine
-docker run -d --name link-s3-test -p 58333:8333 chrislusf/seaweedfs:4.59 server -s3
+docker run -d --name link-s3-test -p 58333:8333 chrislusf/seaweedfs:4.59 server -s3 -volume.max=100 -master.volumeSizeLimitMB=64
 export LINK_TEST_DATABASE_URL=postgres://link:link@localhost:55432/link?sslmode=disable
 export LINK_TEST_REDIS_URL=redis://localhost:56379/0
 export LINK_TEST_S3_ENDPOINT=http://localhost:58333
 ```
 
 S3 tests share the buckets `link-test` and `link-e2e` and write under random key prefixes.
-SeaweedFS reserves 7 volumes per bucket, so a bucket per test exhausts the server after a few runs. SeaweedFS without an identity config accepts any
+SeaweedFS reserves 7 volumes per bucket and allows 10 volumes by default, so two buckets
+can already exhaust it (CI failed this way). The flags above raise the limit to 100 volumes of 64 MB. SeaweedFS without an identity config accepts any
 access key.
 
 With the compose stack running:

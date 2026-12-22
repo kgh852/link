@@ -18,7 +18,8 @@ the server repository was later reported archived.
 
 ## Decision
 
-SeaweedFS `4.59`, started with `server -s3`, for compose and CI. Unit tests still use a fake
+SeaweedFS `4.59`, started with `server -s3 -volume.max=100 -master.volumeSizeLimitMB=64`,
+for compose and CI. The defaults (10 volumes, 7 reserved per bucket) failed CI with two buckets. Unit tests still use a fake
 behind the `Objects` interface; the `internal/objects` adapter and one end-to-end test run
 against the real server.
 
