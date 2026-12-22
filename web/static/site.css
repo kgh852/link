@@ -4,7 +4,8 @@ main { max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
 h1 { font-size: 1.5rem; margin-bottom: .25rem; word-break: break-word; }
 .meta { color: GrayText; margin-top: 0; }
 .files { list-style: none; padding: 0; }
-.files li a { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); text-decoration: none; color: inherit; }
+.files li a { display: grid; grid-template-columns: 4rem 1fr auto; align-items: center; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); text-decoration: none; color: inherit; }
+.files img, .files .icon { width: 4rem; height: 4rem; object-fit: cover; border-radius: .25rem; background: color-mix(in srgb, CanvasText 8%, transparent); }
 .files .name { word-break: break-all; }
 .files .size { color: GrayText; white-space: nowrap; }
 form { display: grid; gap: .5rem; max-width: 20rem; }

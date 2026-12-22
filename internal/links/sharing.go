@@ -20,6 +20,7 @@ type SharingRepository interface {
 
 type Presigner interface {
 	PresignDownload(ctx context.Context, key, filename string) (string, error)
+	PresignView(ctx context.Context, key string) (string, error)
 }
 
 type SharingDeps struct {
@@ -81,6 +82,31 @@ func (s *Sharing) Download(ctx context.Context, code string, fileID uuid.UUID, u
 	url, err := s.deps.Presigner.PresignDownload(ctx, file.ObjectKey, file.Name)
 	if err != nil {
 		return "", fmt.Errorf("presign download: %w", err)
+	}
+	return url, nil
+}
+
+func (s *Sharing) Thumbnail(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error) {
+	l, err := s.bundle(ctx, code)
+	if err != nil {
+		return "", err
+	}
+	if err := l.Viewable(s.deps.Now()); err != nil {
+		return "", err
+	}
+	if err := checkUnlocked(l, unlocked); err != nil {
+		return "", err
+	}
+	file, err := s.deps.Repo.FileByID(ctx, l.ID, fileID)
+	if err != nil {
+		return "", err
+	}
+	if file.ThumbKey == "" {
+		return "", ErrNotFound
+	}
+	url, err := s.deps.Presigner.PresignView(ctx, file.ThumbKey)
+	if err != nil {
+		return "", fmt.Errorf("presign thumbnail: %w", err)
 	}
 	return url, nil
 }

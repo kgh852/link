@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kgh852/link/internal/links"
+	"github.com/kgh852/link/internal/thumbs"
 )
 
 const bundleID = 7
@@ -96,6 +99,8 @@ type filesFixture struct {
 	objects       *fakeObjects
 	files         *links.Files
 	storageErrors []error
+	thumbInputs   [][]byte
+	thumbErr      error
 }
 
 var fileID = uuid.MustParse("0190a5f4-0000-7000-8000-000000000001")
@@ -118,6 +123,13 @@ func newFilesFixture(maxFiles int, maxSize int64) *filesFixture {
 		MaxFiles:       maxFiles,
 		MaxFileSize:    maxSize,
 		OnStorageError: func(err error) { f.storageErrors = append(f.storageErrors, err) },
+		MakeThumbnail: func(src []byte) (thumbs.Thumbnail, error) {
+			f.thumbInputs = append(f.thumbInputs, src)
+			if f.thumbErr != nil {
+				return thumbs.Thumbnail{}, f.thumbErr
+			}
+			return thumbs.Thumbnail{JPEG: []byte("thumb-jpeg"), Width: 4000, Height: 3000}, nil
+		},
 	})
 	return f
 }
@@ -308,4 +320,160 @@ func TestDeleteFileOfAnotherBundle(t *testing.T) {
 	if len(f.objects.stored) != 1 {
 		t.Error("object of another bundle deleted")
 	}
+}
+
+func TestAddImageStoresThumbnailAndSize(t *testing.T) {
+	f := newFilesFixture(50, 1<<20)
+
+	got, err := f.files.Add(t.Context(), bundleID, links.Upload{Name: "beach.png", Body: bytes.NewReader(pngHeader)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	thumbKey := got.ObjectKey + ".thumb.jpg"
+	if got.ThumbKey != thumbKey || got.Width != 4000 || got.Height != 3000 {
+		t.Errorf("got %+v", got)
+	}
+	if string(f.objects.stored[thumbKey]) != "thumb-jpeg" || f.objects.types[thumbKey] != "image/jpeg" {
+		t.Errorf("thumbnail object %q (%s)", f.objects.stored[thumbKey], f.objects.types[thumbKey])
+	}
+	if len(f.thumbInputs) != 1 || !bytes.Equal(f.thumbInputs[0], pngHeader) {
+		t.Errorf("thumbnailer got %q, want the whole uploaded image", f.thumbInputs)
+	}
+	if f.repo.files[fileID].ThumbKey != thumbKey {
+		t.Error("thumbnail key not recorded in the row")
+	}
+}
+
+func TestAddWithoutThumbnail(t *testing.T) {
+	big := append(append([]byte{}, pngHeader...), make([]byte, 33<<20)...)
+	cases := map[string]struct {
+		body     []byte
+		thumbErr error
+		wantCall bool
+	}{
+		"not an image":     {[]byte("%PDF-1.7"), nil, false},
+		"image over 32MiB": {big, nil, false},
+		"decode fails":     {pngHeader, errors.New("corrupt"), true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFilesFixture(50, 64<<20)
+			f.thumbErr = tc.thumbErr
+
+			got, err := f.files.Add(t.Context(), bundleID, links.Upload{Name: "a", Body: bytes.NewReader(tc.body)})
+
+			if err != nil {
+				t.Fatalf("upload failed because of the thumbnail: %v", err)
+			}
+			if got.ThumbKey != "" || got.Width != 0 || len(f.objects.stored) != 1 {
+				t.Errorf("got %+v, objects %d", got, len(f.objects.stored))
+			}
+			if (len(f.thumbInputs) == 1) != tc.wantCall {
+				t.Errorf("thumbnailer called %d times", len(f.thumbInputs))
+			}
+		})
+	}
+}
+
+func TestAddImageRemovesBothObjectsWhenRowFails(t *testing.T) {
+	f := newFilesFixture(50, 1<<20)
+	f.repo.createErr = errors.New("db down")
+
+	_, _ = f.files.Add(t.Context(), bundleID, links.Upload{Name: "a.png", Body: bytes.NewReader(pngHeader)})
+
+	if len(f.objects.stored) != 0 {
+		t.Errorf("left behind: %v", keys(f.objects.stored))
+	}
+}
+
+func TestDeleteImageRemovesThumbnailToo(t *testing.T) {
+	f := newFilesFixture(50, 1<<20)
+	added, _ := f.files.Add(t.Context(), bundleID, links.Upload{Name: "a.png", Body: bytes.NewReader(pngHeader)})
+
+	if err := f.files.Delete(t.Context(), bundleID, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.objects.stored) != 0 {
+		t.Errorf("left behind: %v", keys(f.objects.stored))
+	}
+}
+
+func keys(m map[string][]byte) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+func TestThumbnailsAreMadeOneAtATime(t *testing.T) {
+	var mu sync.Mutex
+	running, peak := 0, 0
+	repo := &lockedRepo{fakeFileRepo: &fakeFileRepo{links: map[int64]links.Link{bundleID: {ID: bundleID, Kind: links.KindBundle}}, files: map[uuid.UUID]links.File{}}}
+	files := links.NewFiles(links.FilesDeps{
+		Repo:           repo,
+		Objects:        &lockedObjects{fakeObjects: &fakeObjects{stored: map[string][]byte{}, types: map[string]string{}}},
+		NewID:          uuid.New,
+		MaxFiles:       50,
+		MaxFileSize:    1 << 20,
+		OnStorageError: func(error) {},
+		MakeThumbnail: func([]byte) (thumbs.Thumbnail, error) {
+			mu.Lock()
+			running++
+			peak = max(peak, running)
+			mu.Unlock()
+			time.Sleep(50 * time.Millisecond)
+			mu.Lock()
+			running--
+			mu.Unlock()
+			return thumbs.Thumbnail{JPEG: []byte("t"), Width: 1, Height: 1}, nil
+		},
+	})
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := files.Add(t.Context(), bundleID, links.Upload{Name: "a.png", Body: bytes.NewReader(pngHeader)}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if peak != 1 {
+		t.Errorf("%d thumbnails made at once, want 1", peak)
+	}
+}
+
+type lockedRepo struct {
+	mu sync.Mutex
+	*fakeFileRepo
+}
+
+func (r *lockedRepo) CountFiles(ctx context.Context, id int64) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fakeFileRepo.CountFiles(ctx, id)
+}
+
+func (r *lockedRepo) CreateFile(ctx context.Context, f links.File) (links.File, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fakeFileRepo.CreateFile(ctx, f)
+}
+
+type lockedObjects struct {
+	mu sync.Mutex
+	*fakeObjects
+}
+
+func (o *lockedObjects) Put(ctx context.Context, key string, body io.Reader, contentType string) error {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.fakeObjects.Put(ctx, key, bytes.NewReader(data), contentType)
 }

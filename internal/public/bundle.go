@@ -86,6 +86,30 @@ func bundlePath(l links.Link) string {
 	return "/" + url.PathEscape(l.Code)
 }
 
+func (h handlers) thumbnail(w http.ResponseWriter, r *http.Request) {
+	fileID, err := uuid.Parse(chi.URLParam(r, "fileID"))
+	if err != nil {
+		h.pages.notFound(w)
+		return
+	}
+	l, err := h.Links.Resolve(r.Context(), chi.URLParam(r, "code"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	url, err := h.Sharing.Thumbnail(r.Context(), l.Code, fileID, h.cookies.valid(r, l))
+	if errors.Is(err, links.ErrLocked) {
+		h.pages.notFound(w)
+		return
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, url, http.StatusFound)
+}
+
 func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, links.ErrNotFound):

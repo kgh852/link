@@ -16,6 +16,7 @@ import (
 
 var (
 	fileID     = uuid.MustParse("0190a5f4-0000-7000-8000-0000000000aa")
+	docID      = uuid.MustParse("0190a5f4-0000-7000-8000-0000000000bb")
 	one        = 1
 	secretHash = func() string {
 		h, err := links.HashPassword("pw")
@@ -29,14 +30,20 @@ var (
 type fakeShareRepo struct{ counted map[int64]int }
 
 func (r *fakeShareRepo) FilesByLink(_ context.Context, linkID int64) ([]links.File, error) {
-	return []links.File{{ID: fileID, LinkID: linkID, ObjectKey: "k", Name: "바다.jpg", Size: 2 << 20}}, nil
+	return []links.File{
+		{ID: fileID, LinkID: linkID, ObjectKey: "k", ThumbKey: "k.thumb.jpg", Width: 4000, Height: 3000, Name: "바다.jpg", Size: 2 << 20},
+		{ID: docID, LinkID: linkID, ObjectKey: "d", Name: "계약서.pdf", Size: 10},
+	}, nil
 }
 
 func (r *fakeShareRepo) FileByID(_ context.Context, linkID int64, id uuid.UUID) (links.File, error) {
-	if id != fileID {
-		return links.File{}, links.ErrNotFound
+	switch id {
+	case fileID:
+		return links.File{ID: id, LinkID: linkID, ObjectKey: "bundles/k", ThumbKey: "bundles/k.thumb.jpg", Name: "바다.jpg"}, nil
+	case docID:
+		return links.File{ID: id, LinkID: linkID, ObjectKey: "bundles/d", Name: "계약서.pdf"}, nil
 	}
-	return links.File{ID: id, LinkID: linkID, ObjectKey: "bundles/k", Name: "바다.jpg"}, nil
+	return links.File{}, links.ErrNotFound
 }
 
 func (r *fakeShareRepo) CountDownload(_ context.Context, linkID int64) (links.Link, error) {
@@ -45,6 +52,10 @@ func (r *fakeShareRepo) CountDownload(_ context.Context, linkID int64) (links.Li
 }
 
 type fakePresigner struct{}
+
+func (fakePresigner) PresignView(_ context.Context, key string) (string, error) {
+	return "http://localhost:8333/link/" + key + "?view", nil
+}
 
 func (fakePresigner) PresignDownload(_ context.Context, key, _ string) (string, error) {
 	return "http://localhost:8333/link/" + key + "?X-Amz-Signature=x", nil
@@ -309,4 +320,43 @@ func mustUnescape(t *testing.T, raw string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestGalleryShowsThumbnailsWithSize(t *testing.T) {
+	body := newFixture("").get("/photos").Body.String()
+
+	img := `<img src="/photos/t/` + fileID.String() + `" width="4000" height="3000" loading="lazy" alt="바다.jpg">`
+	if !strings.Contains(body, img) {
+		t.Errorf("thumbnail tag missing, want %s in:\n%s", img, body)
+	}
+	if strings.Contains(body, "/photos/t/"+docID.String()) {
+		t.Error("file without thumbnail got an img tag")
+	}
+}
+
+func TestThumbnailRedirect(t *testing.T) {
+	f := newFixture("")
+
+	rec := f.get("/photos/t/" + fileID.String())
+
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://localhost:8333/link/bundles/k.thumb.jpg?view" {
+		t.Fatalf("status %d Location %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if f.repo.counted[1] != 0 || strings.Contains(f.scrape(), "link_downloads_total{") {
+		t.Error("thumbnail counted as download")
+	}
+}
+
+func TestThumbnailFailures(t *testing.T) {
+	cases := map[string]int{
+		"/photos/t/" + docID.String():  http.StatusNotFound,
+		"/photos/t/nope":               http.StatusNotFound,
+		"/secret/t/" + fileID.String(): http.StatusNotFound,
+		"/oldbun/t/" + fileID.String(): http.StatusGone,
+	}
+	for path, want := range cases {
+		if rec := newFixture("").get(path); rec.Code != want {
+			t.Errorf("%s: %d, want %d", path, rec.Code, want)
+		}
+	}
 }

@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -243,5 +246,36 @@ func TestRecipientUnlocksAndDownloadsOnce(t *testing.T) {
 	}
 	if again := send(t, http.MethodGet, download, "", "", cookie); again.status != http.StatusGone {
 		t.Errorf("second download with max_downloads 1: %d, want 410", again.status)
+	}
+}
+
+func TestUploadedImageGetsThumbnail(t *testing.T) {
+	endpoint := e2eBucket(t)
+	env := validEnv(storetest.New(t).URL, "")
+	env["LINK_S3_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = endpoint, "link-e2e", "true"
+	addr, _ := startApp(t, env)
+	site := "http://" + addr
+
+	_, created := post(t, site+"/api/bundles", "application/json", bytes.NewBufferString(`{"title":"Pics"}`))
+	var src bytes.Buffer
+	if err := png.Encode(&src, image.NewRGBA(image.Rect(0, 0, 800, 600))); err != nil {
+		t.Fatal(err)
+	}
+	body, contentType := uploadBody(t, "wide.png", src.Bytes())
+	status, file := post(t, fmt.Sprintf("%s/api/bundles/%d/files", site, int64(created["id"].(float64))), contentType, body)
+	if status != http.StatusCreated || file["width"] != float64(800) || file["height"] != float64(600) {
+		t.Fatalf("upload: %d %v", status, file)
+	}
+
+	thumb := send(t, http.MethodGet, fmt.Sprintf("%s/%s/t/%s", site, created["code"], file["id"]), "", "")
+	if thumb.status != http.StatusFound {
+		t.Fatalf("thumbnail route: %d", thumb.status)
+	}
+	img, err := jpeg.Decode(strings.NewReader(send(t, http.MethodGet, thumb.location, "", "").body))
+	if err != nil {
+		t.Fatalf("thumbnail is not a JPEG: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != 480 || b.Dy() != 360 {
+		t.Errorf("thumbnail %v, want 480x360", b)
 	}
 }
