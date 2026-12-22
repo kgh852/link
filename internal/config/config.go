@@ -32,7 +32,6 @@ type Config struct {
 	TrustedProxies       []netip.Prefix
 	CountryHeader        string
 	MigrateOnStart       bool
-	DiscordWebhookURL    string
 	DevAdminBypass       bool
 }
 
@@ -103,7 +102,6 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		TrustedProxies:       r.prefixes("LINK_TRUSTED_PROXIES", "10.42.0.0/16"),
 		CountryHeader:        r.optional("LINK_COUNTRY_HEADER", ""),
 		MigrateOnStart:       r.boolean("LINK_MIGRATE_ON_START", true),
-		DiscordWebhookURL:    r.optional("LINK_DISCORD_WEBHOOK_URL", ""),
 		DevAdminBypass:       r.boolean("LINK_DEV_ADMIN_BYPASS", false),
 	}
 	r.check(cfg.allowsDevBypass(), "LINK_DEV_ADMIN_BYPASS", "only allowed when LINK_BASE_URL is http://localhost")
@@ -132,7 +130,6 @@ func (c Config) LogValue() slog.Value {
 		slog.String("admin_group", c.AdminGroup),
 		slog.String("default_bundle_expiry", c.DefaultBundleExpiry.String()),
 		slog.Int64("max_file_size", c.Upload.MaxFileSize),
-		slog.Bool("discord_webhook", c.DiscordWebhookURL != ""),
 		slog.Bool("dev_admin_bypass", c.DevAdminBypass),
 	)
 }

@@ -85,7 +85,6 @@ func TestLoadAppliesDefaults(t *testing.T) {
 		{"RateLimit", cfg.RateLimit, config.Rate{Count: 60, Per: time.Minute}},
 		{"CountryHeader", cfg.CountryHeader, ""},
 		{"MigrateOnStart", cfg.MigrateOnStart, true},
-		{"DiscordWebhookURL", cfg.DiscordWebhookURL, ""},
 		{"DevAdminBypass", cfg.DevAdminBypass, false},
 	}
 	for _, c := range checks {
@@ -204,8 +203,7 @@ func TestDevAdminBypassOnlyOnLocalhost(t *testing.T) {
 }
 
 func TestLogValueHidesSecrets(t *testing.T) {
-	env := with(map[string]string{"LINK_DISCORD_WEBHOOK_URL": "https://discord.example.com/hook"})
-	cfg, err := load(env)
+	cfg, err := load(requiredEnv())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +211,7 @@ func TestLogValueHidesSecrets(t *testing.T) {
 	var out strings.Builder
 	slog.New(slog.NewTextHandler(&out, nil)).Info("config", "config", cfg)
 
-	for _, leaked := range []string{"pw@", "s3secret", "oidcsecret", secret, "discord.example.com"} {
+	for _, leaked := range []string{"pw@", "s3secret", "oidcsecret", secret} {
 		if strings.Contains(out.String(), leaked) {
 			t.Errorf("log contains secret %q:\n%s", leaked, out.String())
 		}
