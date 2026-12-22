@@ -1,0 +1,57 @@
+# Develop
+
+## Local stack
+
+```sh
+cp .env.example .env
+docker compose up --build
+```
+
+Compose starts Postgres 18, Redis 8, MinIO with a `link` bucket, and the app.
+Open <http://localhost:8080/admin>. `LINK_DEV_ADMIN_BYPASS=true` skips the Authentik login
+locally and is refused at startup for any non-localhost base URL.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `go test -race ./...` | All tests. Store tests need `LINK_TEST_DATABASE_URL` and `LINK_TEST_REDIS_URL`. |
+| `go test ./internal/links -run TestCode` | One package, one test |
+| `golangci-lint run` | Lint and format check, includes `go vet`. Config in `.golangci.yml`. |
+| `govulncheck ./...` | Known vulnerabilities in reachable code |
+
+With the compose stack running:
+
+```sh
+export LINK_TEST_DATABASE_URL=postgres://link:link@localhost:5432/link?sslmode=disable
+export LINK_TEST_REDIS_URL=redis://localhost:6379/0
+```
+
+## Tests
+
+| Area | Covers | Backing |
+|---|---|---|
+| config | Missing-variable list, size and duration parsing, dev bypass guard | Pure |
+| links | Code generation, reserved words, collisions, access checks, unlock | Pure |
+| http | Public status codes, admin `401`/`403`, CSRF | `httptest` |
+| store | Migrations and queries | Real Postgres |
+| storage | Upload streaming and presign calls | S3 interface mock |
+
+Write the failing test first. When a test passes on the first run, break the code on
+purpose once to confirm the test can fail.
+
+## Before a PR
+
+```sh
+golangci-lint run
+go test -race -count=1 ./...
+docker build .
+```
+
+CI runs the same steps plus `govulncheck` and a multi-arch image build.
+
+## Commits and PRs
+
+- `feat: ...`, `fix: ...`, `chore: ...`. No scope. `!` marks a breaking change.
+- One topic per PR. Fill in the template: Problem, Cause, Fix, Verification.
+- Squash merge once checks pass.

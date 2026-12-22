@@ -1,0 +1,65 @@
+# Sharing
+
+## Short links
+
+A short link redirects `go.rlarngus.club/{code}` to a target URL.
+
+- The admin may pick the code, for example `/blog`. Otherwise a random code is generated.
+- URL links never expire unless the admin sets `expires_at`.
+- Lookups are cached in Redis for `LINK_CACHE_TTL`. Any change to a link deletes its cache
+  entry, so edits apply on the next request.
+
+## Bundles
+
+A bundle is a titled set of files behind one code.
+
+- Up to `LINK_MAX_BUNDLE_FILES` files (default 50), each up to `LINK_MAX_FILE_SIZE` (default 1 GiB).
+- The admin uploads files one at a time; the admin page shows progress per file.
+- Visitors see a gallery, can download any single file, or download everything as one zip.
+- Bundles expire after `LINK_DEFAULT_BUNDLE_EXPIRY` (default 7 days) unless the admin sets
+  another date. `0` means no default expiry.
+
+### Thumbnails
+
+- Made for JPEG, PNG, GIF and WebP. Longest side 480 px, stored as JPEG.
+- Other types (HEIC, video, archives) and failed decodes show a file icon instead.
+  A failed thumbnail never fails the upload.
+
+## Codes
+
+- Generated codes are 6 base62 characters. A collision retries with a new code.
+- Reserved, never usable as a code: `admin`, `api`, `auth`, `static`, `healthz`, `readyz`,
+  `favicon.ico`, `robots.txt`.
+
+## Access checks
+
+Every public request runs these checks in order:
+
+| Check | Fails with |
+|---|---|
+| Code exists | `404` |
+| Not disabled | `410` |
+| Not past `expires_at` | `410` |
+| `download_count` below `max_downloads` (downloads and zip only) | `410` |
+| Password unlocked, if set | Password form |
+
+A zip download counts as one download.
+
+## Passwords
+
+- Stored as argon2id hashes.
+- `POST /{code}/unlock` sets a signed cookie for that code only, valid for 12 hours.
+- Unlock attempts are limited to 5 per minute per client IP.
+
+## Expiry and cleanup
+
+A background job runs every `LINK_CLEANUP_INTERVAL` (default 1 hour). It deletes bundles
+whose expiry passed more than `LINK_RETENTION_AFTER_EXPIRY` ago (default 24 hours):
+objects in storage first, then the database row. Files and clicks go with the row.
+
+The grace period lets the admin extend a link that expired by mistake.
+
+## Notifications
+
+When `LINK_DISCORD_WEBHOOK_URL` is set, a message is sent when a bundle is opened for the
+first time and when it reaches its download limit.

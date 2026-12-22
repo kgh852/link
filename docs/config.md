@@ -1,0 +1,62 @@
+# Config
+
+All configuration comes from environment variables. The process reads every variable at
+startup. If any required value is missing or malformed, it prints the full list of problems
+and exits with status 1.
+
+Sizes accept `KiB`, `MiB` and `GiB`. Durations use Go syntax (`90s`, `10m`, `168h`).
+Secret values are printed as `***` in the startup log.
+
+## Required
+
+| Variable | Secret | Example | Used for |
+|---|---|---|---|
+| `LINK_BASE_URL` | | `https://go.rlarngus.club` | Short links and the OIDC redirect URL |
+| `LINK_DATABASE_URL` | yes | `postgres://link:***@host:5432/link?sslmode=disable` | |
+| `LINK_REDIS_URL` | yes | `redis://:***@host:6379/1` | Use a DB number no other app uses |
+| `LINK_S3_ENDPOINT` | | `https://<ns>.compat.objectstorage.ap-tokyo-1.oraclecloud.com` | `http://minio:9000` locally |
+| `LINK_S3_REGION` | | `ap-tokyo-1` | |
+| `LINK_S3_BUCKET` | | `link` | |
+| `LINK_S3_ACCESS_KEY` | yes | | |
+| `LINK_S3_SECRET_KEY` | yes | | |
+| `LINK_OIDC_ISSUER` | | `https://auth.rlarngus.club/application/o/link/` | Endpoints come from discovery |
+| `LINK_OIDC_CLIENT_ID` | | `link` | |
+| `LINK_OIDC_CLIENT_SECRET` | yes | | |
+| `LINK_SESSION_SECRET` | yes | 32+ random bytes, base64 | Session and unlock cookies, visitor hash salt |
+
+## Optional
+
+| Variable | Default | Notes |
+|---|---|---|
+| `LINK_HTTP_ADDR` | `:8080` | |
+| `LINK_METRICS_ADDR` | `:9090` | Empty disables the metrics server |
+| `LINK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `LINK_LOG_FORMAT` | `json` | `json`, `text` |
+| `LINK_ADMIN_GROUP` | `lab-admins` | Required value in the ID token `groups` claim |
+| `LINK_S3_FORCE_PATH_STYLE` | `true` | OCI needs `true` |
+| `LINK_PRESIGN_TTL` | `10m` | Lifetime of download URLs |
+| `LINK_UPLOAD_PART_SIZE` | `16MiB` | Upload memory = part size × concurrency |
+| `LINK_UPLOAD_CONCURRENCY` | `2` | |
+| `LINK_MAX_FILE_SIZE` | `1GiB` | |
+| `LINK_MAX_BUNDLE_FILES` | `50` | |
+| `LINK_DEFAULT_BUNDLE_EXPIRY` | `168h` | `0` means no expiry |
+| `LINK_CLEANUP_INTERVAL` | `1h` | |
+| `LINK_RETENTION_AFTER_EXPIRY` | `24h` | Grace period before expired bundles are deleted |
+| `LINK_CACHE_TTL` | `10m` | Redis cache for code lookups |
+| `LINK_RATE_LIMIT` | `60/m` | Per client IP on public routes. Unlock is fixed at `5/m`. |
+| `LINK_TRUSTED_PROXIES` | `10.42.0.0/16` | CIDRs whose `X-Forwarded-For` is trusted |
+| `LINK_COUNTRY_HEADER` | empty | For example `CF-IPCountry` |
+| `LINK_MIGRATE_ON_START` | `true` | Runs goose up before serving |
+| `LINK_DISCORD_WEBHOOK_URL` | empty | Secret. Enables notifications, see [sharing.md](sharing.md#notifications) |
+| `LINK_DEV_ADMIN_BYPASS` | `false` | Skips admin login. Startup fails unless `LINK_BASE_URL` starts with `http://localhost`. |
+
+## Where values come from in lab
+
+| Variable | Source |
+|---|---|
+| `LINK_DATABASE_URL` | CNPG role and database `link`, password from Vault `database/link` |
+| `LINK_REDIS_URL` | Vault `database/redis`, DB 1 |
+| `LINK_S3_*` | OCI bucket `link` and a Customer Secret Key, Vault `apps/link` |
+| `LINK_OIDC_*` | Authentik provider `link`, secret in Vault `sso/link` |
+| `LINK_SESSION_SECRET` | Vault `apps/link` |
+| `LINK_DISCORD_WEBHOOK_URL` | Vault `discord` |

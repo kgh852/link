@@ -1,0 +1,49 @@
+# link
+
+Personal URL shortener and file-bundle sharing at go.rlarngus.club. Single Go binary;
+Postgres, Redis, S3-compatible storage (OCI); admin login via Authentik OIDC.
+Kubernetes manifests, Vault and buckets live in the lab repo, not here.
+
+## Commands
+
+    docker compose up --build        # local stack, http://localhost:8080/admin
+    go test -race ./...              # needs LINK_TEST_DATABASE_URL, LINK_TEST_REDIS_URL
+    golangci-lint run                # includes go vet
+
+## Layout
+
+- cmd/link: wiring only.
+- internal/<pkg>: one concern per package. Handlers call links/stats, never store directly.
+- migrations/: goose SQL, embedded. Never edit an applied migration; add a new one.
+- web/: templates and static files, embedded.
+- docs/: how it works and how to run it. docs/adr/ holds decisions.
+
+## Rules
+
+- Config is env only (LINK_*). A new variable goes into internal/config, .env.example
+  and docs/config.md in the same change.
+- Never log secrets. Never store raw client IPs.
+- Metric `route` labels use the chi pattern, never the raw path.
+- Test first. Store tests hit real Postgres; S3 is mocked behind its interface.
+- No comments in code, YAML or SQL. Names and small functions carry the meaning.
+- Clean code: short functions, one level of abstraction each, errors wrapped with context,
+  no package-level mutable state, dependencies passed in through constructors.
+- A behavior change updates its docs/ page in the same PR. A new choice gets an ADR.
+
+## Git
+
+- `feat|fix|chore: summary`, no scope, `!` for breaking.
+- Author kgh852 <162582453+kgh852@users.noreply.github.com>. No Co-Authored-By trailers.
+- One topic per PR. Body: Problem / Cause / Fix / Verification.
+- Release: push tag vX.Y.Z on main. lab Image Updater follows the semver image tag.
+
+## Notes
+
+Non-obvious findings. Add one line when something surprises you; delete it when it stops being true.
+
+- OCI Object Storage S3 API needs path-style addressing and has no usable bucket CORS,
+  so uploads stream through the app (docs/adr/0001).
+- Anything created with GITHUB_TOKEN (PRs, tags, releases) does not trigger other
+  workflows. That is why releases are manual tags (docs/adr/0003).
+- GHCR packages start private. Make the package public after the first push or the
+  cluster needs a pull secret.
