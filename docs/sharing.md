@@ -58,8 +58,3 @@ whose expiry passed more than `LINK_RETENTION_AFTER_EXPIRY` ago (default 24 hour
 objects in storage first, then the database row. Files and clicks go with the row.
 
 The grace period lets the admin extend a link that expired by mistake.
-
-## Notifications
-
-When `LINK_DISCORD_WEBHOOK_URL` is set, a message is sent when a bundle is opened for the
-first time and when it reaches its download limit.

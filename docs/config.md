@@ -47,7 +47,6 @@ Secret values are printed as `***` in the startup log.
 | `LINK_TRUSTED_PROXIES` | `10.42.0.0/16` | CIDRs whose `X-Forwarded-For` is trusted |
 | `LINK_COUNTRY_HEADER` | empty | For example `CF-IPCountry` |
 | `LINK_MIGRATE_ON_START` | `true` | Runs goose up before serving |
-| `LINK_DISCORD_WEBHOOK_URL` | empty | Secret. Enables notifications, see [sharing.md](sharing.md#notifications) |
 | `LINK_DEV_ADMIN_BYPASS` | `false` | Skips admin login. Startup fails unless `LINK_BASE_URL` starts with `http://localhost`. |
 
 ## Where values come from in lab
@@ -59,4 +58,3 @@ Secret values are printed as `***` in the startup log.
 | `LINK_S3_*` | OCI bucket `link` and a Customer Secret Key, Vault `apps/link` |
 | `LINK_OIDC_*` | Authentik provider `link`, secret in Vault `sso/link` |
 | `LINK_SESSION_SECRET` | Vault `apps/link` |
-| `LINK_DISCORD_WEBHOOK_URL` | Vault `discord` |
