@@ -14,7 +14,8 @@ import (
 
 const foreignKeyViolation = "23503"
 
-const fileColumns = `id, link_id, object_key, name, size, content_type, position, created_at`
+const fileColumns = `id, link_id, object_key, COALESCE(thumb_key, ''), COALESCE(width, 0), COALESCE(height, 0),
+	name, size, content_type, position, created_at`
 
 func (s *Store) LinkByID(ctx context.Context, id int64) (links.Link, error) {
 	row := s.pool.QueryRow(ctx, `SELECT `+linkColumns+` FROM links WHERE id = $1`, id)
@@ -38,10 +39,10 @@ func (s *Store) CountFiles(ctx context.Context, linkID int64) (int, error) {
 
 func (s *Store) CreateFile(ctx context.Context, f links.File) (links.File, error) {
 	row := s.pool.QueryRow(ctx, `
-		INSERT INTO files (id, link_id, object_key, name, size, content_type, position)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO files (id, link_id, object_key, thumb_key, width, height, name, size, content_type, position)
+		VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, 0), NULLIF($6, 0), $7, $8, $9, $10)
 		RETURNING `+fileColumns,
-		f.ID, f.LinkID, f.ObjectKey, f.Name, f.Size, f.ContentType, f.Position)
+		f.ID, f.LinkID, f.ObjectKey, f.ThumbKey, f.Width, f.Height, f.Name, f.Size, f.ContentType, f.Position)
 	created, err := scanFile(row)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
@@ -78,7 +79,8 @@ func (s *Store) DeleteFile(ctx context.Context, linkID int64, id uuid.UUID) erro
 
 func scanFile(row pgx.Row) (links.File, error) {
 	var f links.File
-	err := row.Scan(&f.ID, &f.LinkID, &f.ObjectKey, &f.Name, &f.Size, &f.ContentType, &f.Position, &f.CreatedAt)
+	err := row.Scan(&f.ID, &f.LinkID, &f.ObjectKey, &f.ThumbKey, &f.Width, &f.Height,
+		&f.Name, &f.Size, &f.ContentType, &f.Position, &f.CreatedAt)
 	return f, err
 }
 

@@ -37,9 +37,18 @@ A bundle is a titled set of files behind one code.
 
 ### Thumbnails
 
-- Made for JPEG, PNG, GIF and WebP. Longest side 480 px, stored as JPEG.
+- Made for JPEG, PNG, GIF and WebP (by sniffed type). Longest side 480 px, never upscaled,
+  stored as JPEG at `{object key}.thumb.jpg`. The original width and height are stored for layout.
+- Made during the upload: the first 32 MiB of an image are kept in memory while it streams
+  to storage, then decoded. Larger images get an icon.
+- Images over 25 megapixels get an icon. Only the header is read to decide, so a tiny file
+  claiming huge dimensions costs nothing.
+- EXIF orientation is applied, so portrait phone photos are upright.
+- One thumbnail is made at a time per process; other uploads wait for the slot.
 - Other types (HEIC, video, archives) and failed decodes show a file icon instead.
   A failed thumbnail never fails the upload.
+- Thumbnails need the same access as the gallery (unlocked, not expired or disabled) and do
+  not count as downloads. See [adr/0008](adr/0008-thumbnails-during-upload.md).
 
 ## Codes
 

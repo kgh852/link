@@ -23,6 +23,7 @@ import (
 	"github.com/kgh852/link/internal/public"
 	"github.com/kgh852/link/internal/server"
 	"github.com/kgh852/link/internal/store"
+	"github.com/kgh852/link/internal/thumbs"
 )
 
 const (
@@ -149,6 +150,7 @@ func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkServi
 				m.DependencyError("s3")
 				logger.Warn("object storage", "error", err)
 			},
+			MakeThumbnail: thumbs.Make,
 		}),
 		Logger:         logger,
 		BaseURL:        cfg.BaseURL,

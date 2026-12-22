@@ -24,6 +24,7 @@ type Resolver interface {
 type Sharing interface {
 	Open(ctx context.Context, code string, unlocked bool) (links.Gallery, error)
 	Download(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
+	Thumbnail(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
 	Unlock(ctx context.Context, code, password string) (links.Link, error)
 }
 
@@ -56,6 +57,7 @@ func Mount(r chi.Router, deps Deps) {
 	r.Get("/{code}", h.open)
 	r.Post("/{code}/unlock", h.unlock)
 	r.Get("/{code}/f/{fileID}", h.download)
+	r.Get("/{code}/t/{fileID}", h.thumbnail)
 }
 
 func (h handlers) home(w http.ResponseWriter, r *http.Request) {

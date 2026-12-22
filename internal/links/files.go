@@ -13,12 +13,18 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/kgh852/link/internal/thumbs"
 )
 
 const (
-	sniffLength   = 512
-	maxNameLength = 255
+	sniffLength    = 512
+	maxNameLength  = 255
+	maxThumbSource = 32 << 20
+	thumbSuffix    = ".thumb.jpg"
 )
+
+var thumbnailTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/gif": true, "image/webp": true}
 
 type File struct {
 	ID          uuid.UUID `json:"id"`
@@ -27,6 +33,9 @@ type File struct {
 	Name        string    `json:"name"`
 	Size        int64     `json:"size"`
 	ContentType string    `json:"content_type"`
+	ThumbKey    string    `json:"-"`
+	Width       int       `json:"width,omitempty"`
+	Height      int       `json:"height,omitempty"`
 	Position    int       `json:"position"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -51,14 +60,16 @@ type FilesDeps struct {
 	MaxFiles       int
 	MaxFileSize    int64
 	OnStorageError func(error)
+	MakeThumbnail  func(src []byte) (thumbs.Thumbnail, error)
 }
 
 type Files struct {
-	deps FilesDeps
+	deps       FilesDeps
+	thumbSlots chan struct{}
 }
 
 func NewFiles(deps FilesDeps) *Files {
-	return &Files{deps: deps}
+	return &Files{deps: deps, thumbSlots: make(chan struct{}, 1)}
 }
 
 type Upload struct {
@@ -77,12 +88,14 @@ func (f *Files) Add(ctx context.Context, linkID int64, up Upload) (File, error) 
 	}
 	file := File{ID: f.deps.NewID(), LinkID: linkID, Name: name, Position: position}
 	file.ObjectKey = fmt.Sprintf("bundles/%d/%s", linkID, file.ID)
-	if err := f.upload(ctx, &file, up.Body); err != nil {
+	capture, err := f.upload(ctx, &file, up.Body)
+	if err != nil {
 		return File{}, err
 	}
+	f.addThumbnail(ctx, &file, capture)
 	created, err := f.deps.Repo.CreateFile(ctx, file)
 	if err != nil {
-		f.removeObject(ctx, file.ObjectKey)
+		f.removeObjects(ctx, file)
 		return File{}, fmt.Errorf("record file: %w", err)
 	}
 	return created, nil
@@ -106,22 +119,50 @@ func (f *Files) nextPosition(ctx context.Context, linkID int64) (int, error) {
 	return count, nil
 }
 
-func (f *Files) upload(ctx context.Context, file *File, body io.Reader) error {
+func (f *Files) upload(ctx context.Context, file *File, body io.Reader) (*capture, error) {
 	head := make([]byte, sniffLength)
 	n, err := io.ReadFull(body, head)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return fmt.Errorf("read upload: %w", err)
+		return nil, fmt.Errorf("read upload: %w", err)
 	}
 	file.ContentType = http.DetectContentType(head[:n])
 	counted := &limitedReader{r: io.MultiReader(bytes.NewReader(head[:n]), body), remaining: f.deps.MaxFileSize}
-	if err := f.deps.Objects.Put(ctx, file.ObjectKey, counted, file.ContentType); err != nil {
+	var stream io.Reader = counted
+	var kept *capture
+	if thumbnailTypes[file.ContentType] {
+		kept = &capture{limit: maxThumbSource}
+		stream = io.TeeReader(counted, kept)
+	}
+	if err := f.deps.Objects.Put(ctx, file.ObjectKey, stream, file.ContentType); err != nil {
 		if errors.Is(err, ErrFileTooLarge) {
-			return ErrFileTooLarge
+			return nil, ErrFileTooLarge
 		}
-		return fmt.Errorf("store object: %w", err)
+		return nil, fmt.Errorf("store object: %w", err)
 	}
 	file.Size = counted.read
-	return nil
+	return kept, nil
+}
+
+func (f *Files) addThumbnail(ctx context.Context, file *File, kept *capture) {
+	if kept == nil || kept.overflow {
+		return
+	}
+	select {
+	case f.thumbSlots <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+	th, err := f.deps.MakeThumbnail(kept.buf.Bytes())
+	<-f.thumbSlots
+	if err != nil {
+		return
+	}
+	key := file.ObjectKey + thumbSuffix
+	if err := f.deps.Objects.Put(ctx, key, bytes.NewReader(th.JPEG), "image/jpeg"); err != nil {
+		f.deps.OnStorageError(fmt.Errorf("thumbnail %s: %w", key, err))
+		return
+	}
+	file.ThumbKey, file.Width, file.Height = key, th.Width, th.Height
 }
 
 func (f *Files) Delete(ctx context.Context, linkID int64, id uuid.UUID) error {
@@ -132,8 +173,15 @@ func (f *Files) Delete(ctx context.Context, linkID int64, id uuid.UUID) error {
 	if err := f.deps.Repo.DeleteFile(ctx, linkID, id); err != nil {
 		return fmt.Errorf("delete file row: %w", err)
 	}
-	f.removeObject(ctx, file.ObjectKey)
+	f.removeObjects(ctx, file)
 	return nil
+}
+
+func (f *Files) removeObjects(ctx context.Context, file File) {
+	f.removeObject(ctx, file.ObjectKey)
+	if file.ThumbKey != "" {
+		f.removeObject(ctx, file.ThumbKey)
+	}
 }
 
 func (f *Files) removeObject(ctx context.Context, key string) {
@@ -159,6 +207,24 @@ func dropControl(r rune) rune {
 		return -1
 	}
 	return r
+}
+
+type capture struct {
+	buf      bytes.Buffer
+	limit    int
+	overflow bool
+}
+
+func (c *capture) Write(p []byte) (int, error) {
+	if c.overflow {
+		return len(p), nil
+	}
+	if c.buf.Len()+len(p) > c.limit {
+		c.overflow = true
+		c.buf = bytes.Buffer{}
+		return len(p), nil
+	}
+	return c.buf.Write(p)
 }
 
 type limitedReader struct {

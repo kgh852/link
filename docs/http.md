@@ -10,7 +10,7 @@
 | POST | `/{code}/unlock` | Right password: sets the unlock cookie, `303` back to `/{code}`. Wrong: `403` with the form again. Body over 4 KiB `413`, malformed `400` |
 | GET | `/{code}/f/{fileID}` | Counts a download, `302` to a presigned GET (`attachment`, `no-store`). Locked: `303` to `/{code}` |
 | GET | `/static/*` | Stylesheet, embedded in the binary |
-| GET | `/{code}/t/{fileID}` | `302` to the thumbnail's presigned GET |
+| GET | `/{code}/t/{fileID}` | `302` to the thumbnail's presigned GET (`inline`). Not counted as a download. Locked, or no thumbnail: `404` |
 | GET | `/{code}/zip` | Streams every file as one zip |
 
 Unknown code: `404` page. Disabled, expired or over the download limit: `410` page.

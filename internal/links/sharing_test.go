@@ -49,7 +49,15 @@ func (r *fakeShareRepo) CountDownload(_ context.Context, linkID int64) (links.Li
 	return links.Link{ID: linkID, DownloadCount: r.counted[linkID]}, nil
 }
 
-type fakePresigner struct{ calls []string }
+type fakePresigner struct {
+	calls []string
+	views []string
+}
+
+func (p *fakePresigner) PresignView(_ context.Context, key string) (string, error) {
+	p.views = append(p.views, key)
+	return "https://s3.example/" + key + "?view", nil
+}
 
 func (p *fakePresigner) PresignDownload(_ context.Context, key, filename string) (string, error) {
 	p.calls = append(p.calls, key+"|"+filename)
@@ -78,7 +86,7 @@ type sharingFixture struct {
 }
 
 func newSharingFixture() *sharingFixture {
-	photo := links.File{ID: photoID, LinkID: 1, ObjectKey: "bundles/1/photo", Name: "바다.jpg"}
+	photo := links.File{ID: photoID, LinkID: 1, ObjectKey: "bundles/1/photo", ThumbKey: "bundles/1/photo.thumb.jpg", Name: "바다.jpg"}
 	f := &sharingFixture{
 		repo: &fakeShareRepo{
 			files:   map[int64][]links.File{1: {photo}, 4: {{ID: photoID, LinkID: 4, ObjectKey: "bundles/4/x", Name: "x"}}},
@@ -216,5 +224,54 @@ func TestUnlock(t *testing.T) {
 	}
 	if strings.Contains(lockHash, "open sesame") {
 		t.Fatal("fixture broken")
+	}
+}
+
+func TestThumbnailPresignsInlineWithoutCounting(t *testing.T) {
+	f := newSharingFixture()
+
+	url, err := f.sharing.Thumbnail(t.Context(), "trip", photoID, false)
+
+	if err != nil || url != "https://s3.example/bundles/1/photo.thumb.jpg?view" {
+		t.Fatalf("url %q err %v", url, err)
+	}
+	if len(f.repo.counted) != 0 || len(f.presigner.calls) != 0 {
+		t.Errorf("thumbnail counted as a download: %v %v", f.repo.counted, f.presigner.calls)
+	}
+}
+
+func TestThumbnailRejections(t *testing.T) {
+	cases := []struct {
+		code string
+		file uuid.UUID
+		want error
+	}{
+		{"secret", photoID, links.ErrLocked},
+		{"old", photoID, links.ErrExpired},
+		{"blog", photoID, links.ErrNotFound},
+		{"trip", uuid.New(), links.ErrNotFound},
+	}
+	for _, tc := range cases {
+		f := newSharingFixture()
+		if _, err := f.sharing.Thumbnail(t.Context(), tc.code, tc.file, false); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", tc.code, err, tc.want)
+		}
+	}
+}
+
+func TestThumbnailOfFileWithoutOne(t *testing.T) {
+	f := newSharingFixture()
+	f.repo.files[1] = []links.File{{ID: photoID, LinkID: 1, ObjectKey: "bundles/1/doc", Name: "a.pdf"}}
+
+	if _, err := f.sharing.Thumbnail(t.Context(), "trip", photoID, false); !errors.Is(err, links.ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestThumbnailStillShownWhenDownloadsAreUsedUp(t *testing.T) {
+	f := newSharingFixture()
+	f.repo.files[5] = []links.File{{ID: photoID, LinkID: 5, ThumbKey: "t"}}
+	if _, err := f.sharing.Thumbnail(t.Context(), "used", photoID, false); err != nil {
+		t.Error(err)
 	}
 }

@@ -22,6 +22,25 @@ Every image carries a provenance attestation and an SBOM.
   does not answer a ping, so a pod that lost its database stops receiving traffic. Redis is
   not part of readiness ([adr/0005](adr/0005-redis-is-a-cache.md)).
 
+## Memory
+
+Measured on the local image, heap sampled from `/metrics` every 0.1 s, two runs each:
+
+| Load | Peak heap | Peak RSS |
+|---|---|---|
+| Idle | 4 MiB | 18 MiB |
+| One 300 MiB non-image upload | 74 MiB | 160 MiB |
+| One 24 MP JPEG (9 MB) with thumbnail | 98 MiB | |
+| One 25 MP PNG (27 MB) with thumbnail | 206 MiB | |
+| Three 25 MP PNGs at once, default GC | 422-463 MiB | |
+| Three 25 MP PNGs at once, `GOMEMLIMIT=300MiB` | 275 MiB | 317 MiB |
+
+Without the one-thumbnail-at-a-time slot, three PNGs at once peaked at 547-612 MiB.
+
+For lab: memory limit `384Mi`, request `128Mi`, and env `GOMEMLIMIT=300MiB` (about 80% of
+the limit) so the garbage collector works harder before the kernel would kill the pod.
+`GOMEMLIMIT` is read by the Go runtime, not by config, so it is not a `LINK_` variable.
+
 ## Startup
 
 1. Read and validate every variable. Any problem: print the full list, exit 1.

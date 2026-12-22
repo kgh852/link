@@ -183,3 +183,28 @@ func TestCountDownloadWithoutLimitAndUnknownLink(t *testing.T) {
 		t.Errorf("unknown link: err = %v", err)
 	}
 }
+
+func TestFileKeepsThumbnailAndSize(t *testing.T) {
+	s := migrated(t)
+	b := bundle(t, s, "pics")
+	created, err := s.CreateFile(t.Context(), links.File{
+		ID: uuid.New(), LinkID: b.ID, ObjectKey: "bundles/k", ThumbKey: "bundles/k.thumb.jpg",
+		Width: 4032, Height: 3024, Name: "a.jpg", Size: 1, ContentType: "image/jpeg",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := s.FileByID(t.Context(), b.ID, created.ID)
+	listed, _ := s.FilesByLink(t.Context(), b.ID)
+
+	for _, f := range []links.File{created, got, listed[0]} {
+		if f.ThumbKey != "bundles/k.thumb.jpg" || f.Width != 4032 || f.Height != 3024 {
+			t.Errorf("got %+v", f)
+		}
+	}
+	plain := addFile(t, s, b.ID, 1)
+	if plain.ThumbKey != "" || plain.Width != 0 {
+		t.Errorf("file without thumbnail: %+v", plain)
+	}
+}
