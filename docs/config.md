@@ -35,7 +35,7 @@ Secret values are printed as `***` in the startup log.
 | `LINK_ADMIN_GROUP` | `lab-admins` | Required value in the ID token `groups` claim |
 | `LINK_S3_FORCE_PATH_STYLE` | `true` | OCI needs `true` |
 | `LINK_PRESIGN_TTL` | `10m` | Lifetime of download URLs |
-| `LINK_UPLOAD_PART_SIZE` | `16MiB` | Upload memory = part size × concurrency |
+| `LINK_UPLOAD_PART_SIZE` | `16MiB` | 5MiB to 5GiB (S3 part limits), checked at startup. Upload memory grows with part size × concurrency; measured about 74 MiB heap at the defaults ([adr/0001](adr/0001-upload-through-app.md#measured)) |
 | `LINK_UPLOAD_CONCURRENCY` | `2` | |
 | `LINK_MAX_FILE_SIZE` | `1GiB` | |
 | `LINK_MAX_BUNDLE_FILES` | `50` | |

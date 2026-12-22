@@ -7,8 +7,13 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -67,9 +72,11 @@ func TestBundleUploadStoresObjectAndRow(t *testing.T) {
 	if err != nil && !errors.As(err, &owned) {
 		t.Fatal(err)
 	}
+	parts := recordParts(t, endpoint)
 	db := storetest.New(t)
 	env := validEnv(db.URL, "")
-	env["LINK_S3_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = endpoint, bucket, "true"
+	env["LINK_S3_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = parts.url, bucket, "true"
+	env["LINK_UPLOAD_PART_SIZE"] = "5MiB"
 	addr, _ := startApp(t, env)
 	base := "http://" + addr + "/api/bundles"
 
@@ -78,11 +85,15 @@ func TestBundleUploadStoresObjectAndRow(t *testing.T) {
 		t.Fatalf("create bundle: %d %v", status, created)
 	}
 	id := int64(created["id"].(float64))
-	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 3<<20)...)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 11<<20)...)
 	body, contentType := uploadBody(t, "beach.png", png)
 	status, file := post(t, fmt.Sprintf("%s/%d/files", base, id), contentType, body)
 	if status != http.StatusCreated || file["content_type"] != "image/png" || file["size"] != float64(len(png)) {
 		t.Fatalf("upload: %d %v", status, file)
+	}
+
+	if sizes := parts.sizes(); len(sizes) != 3 || sizes[0] != 5<<20 {
+		t.Errorf("part sizes %v, want 3 parts starting at the configured 5 MiB", sizes)
 	}
 
 	key := fmt.Sprintf("bundles/%d/%s", id, file["id"])
@@ -104,4 +115,40 @@ func TestBundleUploadStoresObjectAndRow(t *testing.T) {
 		!strings.Contains(err.Error(), "404") && !strings.Contains(err.Error(), "NotFound") {
 		t.Errorf("object after delete: %v", err)
 	}
+}
+
+type partRecorder struct {
+	url string
+	mu  sync.Mutex
+	got []int64
+}
+
+func recordParts(t *testing.T, endpoint string) *partRecorder {
+	t.Helper()
+	target, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &partRecorder{}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Query().Has("partNumber") {
+			rec.mu.Lock()
+			rec.got = append(rec.got, r.ContentLength)
+			rec.mu.Unlock()
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	rec.url = srv.URL
+	return rec
+}
+
+func (p *partRecorder) sizes() []int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	sorted := slices.Clone(p.got)
+	slices.Sort(sorted)
+	slices.Reverse(sorted)
+	return sorted
 }

@@ -134,7 +134,7 @@ func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkServi
 		AccessKey: cfg.S3.AccessKey,
 		SecretKey: cfg.S3.SecretKey,
 		PathStyle: cfg.S3.ForcePathStyle,
-	}), cfg.S3.Bucket)
+	}), cfg.S3.Bucket, objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
 	admin.Mount(router, admin.Deps{
 		Bundles: linkService,
 		Files: links.NewFiles(links.FilesDeps{

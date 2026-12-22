@@ -259,3 +259,15 @@ func TestHomeURL(t *testing.T) {
 		t.Errorf("HomeURL = %q", cfg.HomeURL)
 	}
 }
+
+func TestUploadPartSizeStaysWithinS3Limits(t *testing.T) {
+	for value, ok := range map[string]bool{"4MiB": false, "5MiB": true, "5GiB": true, "6GiB": false} {
+		_, err := load(with(map[string]string{"LINK_UPLOAD_PART_SIZE": value}))
+		if ok && err != nil {
+			t.Errorf("%s rejected: %v", value, err)
+		}
+		if !ok && (err == nil || !strings.Contains(err.Error(), "LINK_UPLOAD_PART_SIZE")) {
+			t.Errorf("%s: got %v, want an error naming LINK_UPLOAD_PART_SIZE", value, err)
+		}
+	}
+}
