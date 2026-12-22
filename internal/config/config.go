@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/netip"
@@ -115,14 +116,20 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		DevAdminBypass:       r.boolean("LINK_DEV_ADMIN_BYPASS", false),
 	}
 	r.check(cfg.allowsDevBypass(), "LINK_DEV_ADMIN_BYPASS", "only allowed when LINK_BASE_URL is http://localhost")
+	r.check(cfg.allowsSessionSecret(), "LINK_SESSION_SECRET", "the .env.example value is only allowed when LINK_BASE_URL is http://localhost")
 	r.check(cfg.Upload.PartSize >= minPartSize && cfg.Upload.PartSize <= maxPartSize, "LINK_UPLOAD_PART_SIZE", "S3 parts must be 5MiB to 5GiB")
 	return cfg, errors.Join(r.errs...)
 }
 
 func (c Config) allowsDevBypass() bool {
-	if !c.DevAdminBypass {
-		return true
-	}
+	return !c.DevAdminBypass || c.isLocalhost()
+}
+
+func (c Config) allowsSessionSecret() bool {
+	return base64.StdEncoding.EncodeToString(c.SessionSecret) != ExampleSessionSecret || c.isLocalhost()
+}
+
+func (c Config) isLocalhost() bool {
 	u, err := url.Parse(c.BaseURL)
 	return err == nil && u.Scheme == "http" && u.Hostname() == "localhost"
 }

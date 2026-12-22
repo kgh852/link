@@ -7,10 +7,26 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Compose starts Postgres 18, Redis 8, SeaweedFS as the S3 store with a `link` bucket, and
-the app. See [adr/0006](adr/0006-seaweedfs-for-local-s3.md) for why not MinIO.
-Open <http://localhost:8080/admin>. `LINK_DEV_ADMIN_BYPASS=true` skips the Authentik login
-locally and is refused at startup for any non-localhost base URL.
+| Service | Port (127.0.0.1 only) | |
+|---|---|---|
+| `app` | 8080, metrics 9090 | Built from the working tree, read-only root filesystem |
+| `postgres` | 5432 | `link`/`link`, data in the `postgres` volume |
+| `redis` | 6379 | |
+| `s3` | 8333 | SeaweedFS, data in the `s3` volume. Why not MinIO: [adr/0006](adr/0006-seaweedfs-for-local-s3.md) |
+| `s3-bucket` | | One-shot: creates the `link` bucket, treats "already exists" as done |
+
+`.env.example` turns on `LINK_DEV_ADMIN_BYPASS`, so `/api/*` works without login. Startup
+refuses it, and the example `LINK_SESSION_SECRET`, for any base URL other than
+`http://localhost`. `docker compose down -v` deletes all local data.
+
+Try an upload:
+
+```sh
+id=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"title":"Test"}' localhost:8080/api/bundles | jq .id)
+curl -s -F "file=@photo.jpg" localhost:8080/api/bundles/$id/files
+```
+
+CI runs the same flow from a fresh `.env.example` in the `compose` job.
 
 ## Commands
 
@@ -49,6 +65,7 @@ With the compose stack running:
 ```sh
 export LINK_TEST_DATABASE_URL=postgres://link:link@localhost:5432/link?sslmode=disable
 export LINK_TEST_REDIS_URL=redis://localhost:6379/0
+export LINK_TEST_S3_ENDPOINT=http://localhost:8333
 ```
 
 ## Tests

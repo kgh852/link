@@ -52,8 +52,23 @@ jobs:
       - if: failure()
         run: docker logs s3 2>&1 | tail -80
 
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: cp .env.example .env
+      - run: docker compose up -d --build
+      - run: timeout 180 sh -c 'until curl -sf http://localhost:8080/readyz; do sleep 2; done'
+      - name: Create a bundle and upload a file
+        run: |
+          id=$(curl -sf -X POST -H 'Content-Type: application/json' -d '{"title":"ci"}' http://localhost:8080/api/bundles | jq -r .id)
+          head -c 20971520 /dev/urandom > file.bin
+          curl -sf -F "file=@file.bin;filename=file.bin" "http://localhost:8080/api/bundles/$id/files" | jq -e '.size == 20971520'
+      - if: failure()
+        run: docker compose logs --no-color | tail -100
+
   image:
-    needs: test
+    needs: [test, compose]
     runs-on: ubuntu-latest
     permissions:
       contents: read
