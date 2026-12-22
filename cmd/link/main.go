@@ -18,7 +18,7 @@ func main() {
 func run(lookupEnv func(string) (string, bool), stdout, stderr io.Writer) int {
 	cfg, err := config.Load(lookupEnv)
 	if err != nil {
-		fmt.Fprintf(stderr, "invalid configuration:\n%v\n", err)
+		_, _ = fmt.Fprintf(stderr, "invalid configuration:\n%v\n", err)
 		return 1
 	}
 
