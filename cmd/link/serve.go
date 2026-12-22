@@ -9,13 +9,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
+	"github.com/kgh852/link/internal/cache"
 	"github.com/kgh852/link/internal/config"
+	"github.com/kgh852/link/internal/links"
 	"github.com/kgh852/link/internal/metrics"
+	"github.com/kgh852/link/internal/public"
 	"github.com/kgh852/link/internal/server"
 	"github.com/kgh852/link/internal/store"
 )
 
 const (
+	cacheKeyPrefix    = "link:code:"
 	startupTimeout    = 30 * time.Second
 	shutdownTimeout   = 25 * time.Second
 	readHeaderTimeout = 10 * time.Second
@@ -30,6 +36,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	defer db.Close()
 
+	redisClient, err := openRedis(ctx, cfg, logger)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = redisClient.Close() }()
+
 	readiness := server.NewReadiness(counted(m, "postgres", db.Ping))
 	router := server.NewRouter(server.Options{
 		Logger:       logger,
@@ -38,6 +50,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Version:      version,
 		ImageOrigins: []string{cfg.S3.Origin()},
 		HSTS:         strings.HasPrefix(cfg.BaseURL, "https://"),
+	})
+	public.Mount(router, public.Deps{
+		Links:   newLinkService(cfg, db, redisClient, m, logger),
+		Metrics: m,
+		Logger:  logger,
+		Now:     time.Now,
+		HomeURL: cfg.HomeURL,
 	})
 
 	endpoints, err := listen(ctx, logger, cfg.HTTPAddr, router, cfg.MetricsAddr, m.Handler())
@@ -69,6 +88,30 @@ func openStore(ctx context.Context, cfg config.Config, logger *slog.Logger) (*st
 	}
 	logger.Info("migrations applied")
 	return db, nil
+}
+
+func openRedis(ctx context.Context, cfg config.Config, logger *slog.Logger) (*redis.Client, error) {
+	client, err := cache.Open(cfg.RedisURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := client.Ping(ctx).Err(); err != nil {
+		logger.Warn("redis unavailable at startup, serving from postgres", "error", err)
+	}
+	return client, nil
+}
+
+func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Client, m *metrics.Metrics, logger *slog.Logger) *links.Service {
+	return links.NewService(links.Deps{
+		Repo:    db,
+		Cache:   cache.NewLinks(redisClient, cfg.CacheTTL, cacheKeyPrefix),
+		Now:     time.Now,
+		NewCode: links.GenerateCode,
+		OnCacheError: func(err error) {
+			m.DependencyError("redis")
+			logger.Debug("link cache", "error", err)
+		},
+	})
 }
 
 func counted(m *metrics.Metrics, dependency string, check server.Check) server.Check {

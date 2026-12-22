@@ -61,3 +61,13 @@ func TestDependencyErrorsCountedPerDependency(t *testing.T) {
 		t.Errorf("dependency errors missing:\n%s", scrape(t, m))
 	}
 }
+
+func TestRedirectsCountedByKind(t *testing.T) {
+	m := metrics.New("test")
+
+	m.Redirect("url")
+
+	if !strings.Contains(scrape(t, m), `link_redirects_total{kind="url"} 1`) {
+		t.Errorf("redirect not counted:\n%s", scrape(t, m))
+	}
+}

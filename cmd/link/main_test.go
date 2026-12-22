@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +32,7 @@ func validEnv(databaseURL, httpAddr string) map[string]string {
 	return map[string]string{
 		"LINK_BASE_URL":             "http://localhost:8080",
 		"LINK_DATABASE_URL":         databaseURL,
-		"LINK_REDIS_URL":            "redis://r:6379/1",
+		"LINK_REDIS_URL":            "redis://127.0.0.1:1/0",
 		"LINK_S3_ENDPOINT":          "http://minio:9000",
 		"LINK_S3_REGION":            "us-east-1",
 		"LINK_S3_BUCKET":            "link",
@@ -185,5 +187,81 @@ func TestReadyzFailsAndCountsErrorsWhenDatabaseGoesAway(t *testing.T) {
 	_, metrics := get(t.Context(), "http://"+metricsAddr+"/metrics")
 	if !strings.Contains(metrics, `link_dependency_errors_total{dependency="postgres"}`) {
 		t.Errorf("postgres errors not counted:\n%s", metrics)
+	}
+}
+
+func startApp(t *testing.T, env map[string]string) (addr, metricsAddr string) {
+	t.Helper()
+	addr, metricsAddr = freeAddr(t), freeAddr(t)
+	env["LINK_HTTP_ADDR"] = addr
+	env["LINK_METRICS_ADDR"] = metricsAddr
+	ctx, cancel := context.WithCancel(context.Background())
+	exit := make(chan int, 1)
+	go func() { exit <- run(ctx, envFrom(env), io.Discard, io.Discard) }()
+	t.Cleanup(func() { cancel(); <-exit })
+	waitReady(t, addr)
+	return addr, metricsAddr
+}
+
+func insertURLLink(t *testing.T, db storetest.Database, code, target string) {
+	t.Helper()
+	storetest.Exec(t, db.URL, "INSERT INTO links (code, kind, target_url) VALUES ($1, 'url', $2)", code, target)
+}
+
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+func location(t *testing.T, url string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	resp, err := (&http.Client{CheckRedirect: noRedirect}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, resp.Header.Get("Location")
+}
+
+func TestStoredLinkRedirectsAndIsCached(t *testing.T) {
+	redisURL := os.Getenv("LINK_TEST_REDIS_URL")
+	if redisURL == "" {
+		t.Skip("LINK_TEST_REDIS_URL not set")
+	}
+	db := storetest.New(t)
+	env := validEnv(db.URL, "")
+	env["LINK_REDIS_URL"] = redisURL
+	addr, metricsAddr := startApp(t, env)
+	code := "cached" + rand.Text()[:8]
+	insertURLLink(t, db, code, "https://example.com/target")
+
+	for range 2 {
+		status, loc := location(t, "http://"+addr+"/"+code)
+		if status != http.StatusFound || loc != "https://example.com/target" {
+			t.Fatalf("status %d Location %q", status, loc)
+		}
+	}
+	storetest.Exec(t, db.URL, "DELETE FROM links WHERE code = $1", code)
+
+	if status, _ := location(t, "http://"+addr+"/"+code); status != http.StatusFound {
+		t.Errorf("status after DB delete = %d, want 302 served from cache", status)
+	}
+	_, metrics := get(t.Context(), "http://"+metricsAddr+"/metrics")
+	if !strings.Contains(metrics, `link_redirects_total{kind="url"} 3`) {
+		t.Errorf("redirects not counted:\n%s", metrics)
+	}
+}
+
+func TestRedirectsKeepWorkingWithoutRedis(t *testing.T) {
+	db := storetest.New(t)
+	addr, metricsAddr := startApp(t, validEnv(db.URL, ""))
+	insertURLLink(t, db, "noredis", "https://example.com/fallback")
+
+	status, loc := location(t, "http://"+addr+"/noredis")
+
+	if status != http.StatusFound || loc != "https://example.com/fallback" {
+		t.Fatalf("status %d Location %q", status, loc)
+	}
+	_, metrics := get(t.Context(), "http://"+metricsAddr+"/metrics")
+	if !strings.Contains(metrics, `link_dependency_errors_total{dependency="redis"}`) {
+		t.Errorf("redis errors not counted:\n%s", metrics)
 	}
 }

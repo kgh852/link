@@ -68,7 +68,14 @@ func parseOptional[T any](r *reader, key string, fallback T, parse func(string) 
 }
 
 func (r *reader) absoluteURL(key string) string {
-	raw := r.required(key)
+	return r.checkURL(key, r.required(key))
+}
+
+func (r *reader) optionalURL(key string) string {
+	return r.checkURL(key, r.optional(key, ""))
+}
+
+func (r *reader) checkURL(key, raw string) string {
 	if raw == "" {
 		return ""
 	}

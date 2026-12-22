@@ -15,6 +15,7 @@ type Metrics struct {
 	requests        *prometheus.CounterVec
 	requestDuration *prometheus.HistogramVec
 	dependencyErrs  *prometheus.CounterVec
+	redirects       *prometheus.CounterVec
 }
 
 func New(version string) *Metrics {
@@ -33,6 +34,10 @@ func New(version string) *Metrics {
 			Name: "link_dependency_errors_total",
 			Help: "Failed calls to an external dependency.",
 		}, []string{"dependency"}),
+		redirects: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "link_redirects_total",
+			Help: "Successful link resolutions by link kind.",
+		}, []string{"kind"}),
 	}
 	buildInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "link_build_info",
@@ -47,6 +52,7 @@ func New(version string) *Metrics {
 		m.requests,
 		m.requestDuration,
 		m.dependencyErrs,
+		m.redirects,
 	)
 	return m
 }
@@ -58,6 +64,10 @@ func (m *Metrics) ObserveRequest(route, method string, status int, elapsed time.
 
 func (m *Metrics) DependencyError(dependency string) {
 	m.dependencyErrs.WithLabelValues(dependency).Inc()
+}
+
+func (m *Metrics) Redirect(kind string) {
+	m.redirects.WithLabelValues(kind).Inc()
 }
 
 func (m *Metrics) Handler() http.Handler {

@@ -33,6 +33,7 @@ type Config struct {
 	RateLimit            Rate
 	TrustedProxies       []netip.Prefix
 	CountryHeader        string
+	HomeURL              string
 	MigrateOnStart       bool
 	DevAdminBypass       bool
 }
@@ -104,6 +105,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		RateLimit:            r.rate("LINK_RATE_LIMIT", Rate{Count: 60, Per: time.Minute}),
 		TrustedProxies:       r.prefixes("LINK_TRUSTED_PROXIES", "10.42.0.0/16"),
 		CountryHeader:        r.optional("LINK_COUNTRY_HEADER", ""),
+		HomeURL:              r.optionalURL("LINK_HOME_URL"),
 		MigrateOnStart:       r.boolean("LINK_MIGRATE_ON_START", true),
 		DevAdminBypass:       r.boolean("LINK_DEV_ADMIN_BYPASS", false),
 	}

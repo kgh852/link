@@ -13,7 +13,7 @@ Secret values are printed as `***` in the startup log.
 |---|---|---|---|
 | `LINK_BASE_URL` | | `https://go.rlarngus.club` | Short links and the OIDC redirect URL |
 | `LINK_DATABASE_URL` | yes | `postgres://link:***@host:5432/link?sslmode=disable` | Pool is fixed at 4 connections; add `pool_max_conns=N` to change it. Keep replicas × N under the server's `max_connections`. |
-| `LINK_REDIS_URL` | yes | `redis://:***@host:6379/1` | Use a DB number no other app uses |
+| `LINK_REDIS_URL` | yes | `redis://:***@host:6379/1` | Use a DB number no other app uses. Redis being down does not stop startup or redirects, see [adr/0005](adr/0005-redis-is-a-cache.md). |
 | `LINK_S3_ENDPOINT` | | `https://<ns>.compat.objectstorage.ap-tokyo-1.oraclecloud.com` | `http://minio:9000` locally. Its origin is allowed in the CSP `img-src`. |
 | `LINK_S3_REGION` | | `ap-tokyo-1` | |
 | `LINK_S3_BUCKET` | | `link` | |
@@ -47,6 +47,7 @@ Secret values are printed as `***` in the startup log.
 | `LINK_RATE_LIMIT` | `60/m` | Per client IP on public routes. Unlock is fixed at `5/m`. |
 | `LINK_TRUSTED_PROXIES` | `10.42.0.0/16` | CIDRs whose `X-Forwarded-For` is trusted |
 | `LINK_COUNTRY_HEADER` | empty | For example `CF-IPCountry` |
+| `LINK_HOME_URL` | empty | Where `/` redirects, for example `https://www.rlarngus.club`. Empty: `/` is `404`. |
 | `LINK_MIGRATE_ON_START` | `true` | Applies pending migrations before serving, under an advisory lock |
 | `LINK_DEV_ADMIN_BYPASS` | `false` | Skips admin login. Startup fails unless `LINK_BASE_URL` starts with `http://localhost`. |
 
