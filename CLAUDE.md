@@ -45,5 +45,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
   so uploads stream through the app (docs/adr/0001).
 - Anything created with GITHUB_TOKEN (PRs, tags, releases) does not trigger other
   workflows. That is why releases are manual tags (docs/adr/0003).
+- go.mod says `go 1.25.0` (language floor) and `toolchain go1.27.5` (what CI and the image use).
+  Locally `GOTOOLCHAIN=local go test ./...` runs on an older Go without downloading one.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.
