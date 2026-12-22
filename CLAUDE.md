@@ -54,5 +54,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
   downloads 1.27.5 into the module cache on first use (GOTOOLCHAIN=auto).
 - `-race` needs cgo; on Windows without a C compiler it only runs in CI.
 - OIDC issuers are compared as exact strings. Never trim the trailing slash of LINK_OIDC_ISSUER.
+- go-redis v9 dials up to 5 times per connection by default (DialerRetries), separate from
+  MaxRetries, and MaxRetries 0 means 3. A dead Redis cost 1.7s per request until both were set.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

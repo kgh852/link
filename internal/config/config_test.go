@@ -85,6 +85,7 @@ func TestLoadAppliesDefaults(t *testing.T) {
 		{"ShutdownDrainDelay", cfg.ShutdownDrainDelay, 5 * time.Second},
 		{"RateLimit", cfg.RateLimit, config.Rate{Count: 60, Per: time.Minute}},
 		{"CountryHeader", cfg.CountryHeader, ""},
+		{"HomeURL", cfg.HomeURL, ""},
 		{"MigrateOnStart", cfg.MigrateOnStart, true},
 		{"DevAdminBypass", cfg.DevAdminBypass, false},
 	}
@@ -140,6 +141,7 @@ func TestLoadRejectsMalformedValues(t *testing.T) {
 	cases := map[string]string{
 		"LINK_BASE_URL":              "go.example.com",
 		"LINK_S3_ENDPOINT":           "minio:9000",
+		"LINK_HOME_URL":              "www.example.com",
 		"LINK_OIDC_ISSUER":           "/application/o/link/",
 		"LINK_SESSION_SECRET":        base64.StdEncoding.EncodeToString([]byte("short")),
 		"LINK_PRESIGN_TTL":           "ten minutes",
@@ -245,5 +247,15 @@ func TestURLNormalization(t *testing.T) {
 	}
 	if cfg.OIDC.Issuer != "https://auth.example.com/application/o/link/" {
 		t.Errorf("Issuer = %q, want it unchanged because OIDC compares issuers exactly", cfg.OIDC.Issuer)
+	}
+}
+
+func TestHomeURL(t *testing.T) {
+	cfg, err := load(with(map[string]string{"LINK_HOME_URL": "https://www.example.com"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HomeURL != "https://www.example.com" {
+		t.Errorf("HomeURL = %q", cfg.HomeURL)
 	}
 }

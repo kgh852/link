@@ -4,14 +4,19 @@
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `/` | `302` to `https://www.rlarngus.club` |
-| GET | `/{code}` | URL link: `302` to target. Bundle: gallery, or password form if locked |
+| GET | `/` | `302` to `LINK_HOME_URL`, or `404` when it is empty |
+| GET | `/robots.txt` | `Disallow: /` for every crawler, so shared links stay out of search results |
+| GET | `/{code}` | URL link: `302` to target with `Cache-Control: no-store`. Bundle: gallery, or password form if locked |
 | POST | `/{code}/unlock` | Checks the password, sets the unlock cookie, `303` back to `/{code}` |
 | GET | `/{code}/f/{fileID}` | Counts a download, `302` to a presigned GET (`attachment`) |
 | GET | `/{code}/t/{fileID}` | `302` to the thumbnail's presigned GET |
 | GET | `/{code}/zip` | Streams every file as one zip |
 
 Unknown code: `404` page. Disabled, expired or over the download limit: `410` page.
+A failed lookup returns `500` without details; the cause is logged.
+
+`no-store` keeps browsers from remembering the redirect, so disabling a link or changing
+its target applies to people who opened it before.
 See [sharing.md](sharing.md#access-checks) for the order of checks.
 
 Public routes are limited to `LINK_RATE_LIMIT` per client IP (default `60/m`), `429` above it.

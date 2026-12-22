@@ -19,7 +19,8 @@ Every image carries a provenance attestation and an SBOM.
 - `ENTRYPOINT ["/link"]`, no arguments. Configuration is env only, see [config.md](config.md).
 - Ports: `8080` app, `9090` metrics.
 - Probes: liveness `/healthz`, readiness `/readyz` on 8080. `/readyz` fails while Postgres
-  does not answer a ping, so a pod that lost its database stops receiving traffic.
+  does not answer a ping, so a pod that lost its database stops receiving traffic. Redis is
+  not part of readiness ([adr/0005](adr/0005-redis-is-a-cache.md)).
 
 ## Startup
 
@@ -28,7 +29,8 @@ Every image carries a provenance attestation and an SBOM.
    and ping it. Unreachable within 30 seconds: exit 1 and let Kubernetes restart the pod.
 3. With `LINK_MIGRATE_ON_START=true`, apply pending migrations under a Postgres advisory
    lock, so replicas starting together apply each migration once.
-4. Start listening.
+4. Connect to Redis. If it does not answer, log a warning and continue; lookups go to Postgres.
+5. Start listening.
 
 A fixed-size pool (min = max) opens every connection at startup instead of in a burst under
 the first traffic spike.

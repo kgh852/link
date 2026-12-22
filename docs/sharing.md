@@ -27,9 +27,15 @@ A bundle is a titled set of files behind one code.
 
 ## Codes
 
-- Generated codes are 6 base62 characters. A collision retries with a new code.
-- Reserved, never usable as a code: `admin`, `api`, `auth`, `static`, `healthz`, `readyz`,
-  `favicon.ico`, `robots.txt`.
+- Generated codes are 6 base62 characters from `crypto/rand`. A collision retries with a new
+  code, up to 5 attempts.
+- A chosen code is 1 to 64 characters of `A-Z a-z 0-9 - _`. A taken chosen code is an error,
+  never silently replaced.
+- Codes are case-sensitive: `Blog` and `blog` are different links.
+- Reserved, in any letter case: `admin`, `api`, `auth`, `static`, `healthz`, `readyz`.
+  `robots.txt` and `favicon.ico` can never be codes because `.` is not allowed.
+- Targets must be absolute `http` or `https` URLs. `javascript:`, `data:` and other schemes
+  are refused, so a short link can never run script in the recipient's browser.
 
 ## Access checks
 
