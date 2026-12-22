@@ -11,6 +11,11 @@ import (
 
 const minSessionSecretBytes = 32
 
+const (
+	minPartSize = 5 << 20
+	maxPartSize = 5 << 30
+)
+
 type Config struct {
 	BaseURL              string
 	DatabaseURL          string
@@ -110,6 +115,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		DevAdminBypass:       r.boolean("LINK_DEV_ADMIN_BYPASS", false),
 	}
 	r.check(cfg.allowsDevBypass(), "LINK_DEV_ADMIN_BYPASS", "only allowed when LINK_BASE_URL is http://localhost")
+	r.check(cfg.Upload.PartSize >= minPartSize && cfg.Upload.PartSize <= maxPartSize, "LINK_UPLOAD_PART_SIZE", "S3 parts must be 5MiB to 5GiB")
 	return cfg, errors.Join(r.errs...)
 }
 

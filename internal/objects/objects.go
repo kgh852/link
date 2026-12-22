@@ -11,11 +11,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-const (
-	partSize    = 16 << 20
-	concurrency = 2
-)
-
 type Options struct {
 	Endpoint  string
 	Region    string
@@ -34,16 +29,22 @@ func NewClient(o Options) *s3.Client {
 	})
 }
 
+type Upload struct {
+	PartSize    int64
+	Concurrency int
+}
+
 type Bucket struct {
 	client   *s3.Client
 	uploader *transfermanager.Client
 	name     string
 }
 
-func New(client *s3.Client, name string) *Bucket {
+func New(client *s3.Client, name string, up Upload) *Bucket {
 	uploader := transfermanager.New(client, func(o *transfermanager.Options) {
-		o.PartSizeBytes = partSize
-		o.Concurrency = concurrency
+		o.PartSizeBytes = up.PartSize
+		o.MultipartUploadThreshold = up.PartSize
+		o.Concurrency = up.Concurrency
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 	})
 	return &Bucket{client: client, uploader: uploader, name: name}

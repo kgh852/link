@@ -45,7 +45,7 @@ func sharedBucket(t *testing.T, endpoint string) *s3.Client {
 func setup(t *testing.T) (*objects.Bucket, *s3.Client, string) {
 	t.Helper()
 	client := sharedBucket(t, testEndpoint(t))
-	return objects.New(client, testBucket), client, uuid.NewString() + "/"
+	return objects.New(client, testBucket, objects.Upload{PartSize: 16 * mib, Concurrency: 2}), client, uuid.NewString() + "/"
 }
 
 func get(t *testing.T, c *s3.Client, bucket, key string) ([]byte, string) {
