@@ -9,7 +9,7 @@ production values; anything relaxed for local use must be opt-in and refused out
 
 ## Commands
 
-    docker compose up --build        # local stack, http://localhost:8080/admin
+    cp .env.example .env && docker compose up --build   # local stack on :8080
     go test -race ./...              # needs LINK_TEST_DATABASE_URL, _REDIS_URL, _S3_ENDPOINT
     golangci-lint run                # includes go vet
 
@@ -26,7 +26,7 @@ production values; anything relaxed for local use must be opt-in and refused out
 ## Rules
 
 - Config is env only (LINK_*). A new variable goes into internal/config, .env.example
-  and docs/config.md in the same change.
+  and docs/config.md in the same change; a test enforces it.
 - Never log secrets. Never store raw client IPs.
 - Metric `route` labels use the chi pattern, never the raw path.
 - Test first. Store tests hit real Postgres; S3 is mocked behind its interface.

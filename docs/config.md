@@ -7,6 +7,11 @@ and exits with status 1.
 Sizes accept `KiB`, `MiB` and `GiB`. Durations use Go syntax (`90s`, `10m`, `168h`).
 Secret values are printed as `***` in the startup log.
 
+`.env.example` lists every variable; the compose stack reads it as `.env`. A test fails when
+config reads a variable missing from `.env.example` or this page, or when either lists one
+config does not read. The example `LINK_SESSION_SECRET` is refused unless `LINK_BASE_URL`
+is `http://localhost`.
+
 ## Required
 
 | Variable | Secret | Example | Used for |

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"log/slog"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -269,5 +270,26 @@ func TestUploadPartSizeStaysWithinS3Limits(t *testing.T) {
 		if !ok && (err == nil || !strings.Contains(err.Error(), "LINK_UPLOAD_PART_SIZE")) {
 			t.Errorf("%s: got %v, want an error naming LINK_UPLOAD_PART_SIZE", value, err)
 		}
+	}
+}
+
+func TestExampleSessionSecretOnlyOnLocalhost(t *testing.T) {
+	example := config.ExampleSessionSecret
+	if _, err := load(with(map[string]string{"LINK_SESSION_SECRET": example, "LINK_BASE_URL": "http://localhost:8080"})); err != nil {
+		t.Errorf("refused on localhost: %v", err)
+	}
+	_, err := load(with(map[string]string{"LINK_SESSION_SECRET": example, "LINK_BASE_URL": "https://go.example.com"}))
+	if err == nil || !strings.Contains(err.Error(), "LINK_SESSION_SECRET") {
+		t.Errorf("got %v, want the example secret refused outside localhost", err)
+	}
+}
+
+func TestExampleSessionSecretMatchesEnvExample(t *testing.T) {
+	data, err := os.ReadFile("../../.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "LINK_SESSION_SECRET="+config.ExampleSessionSecret+"\n") {
+		t.Error(".env.example does not use config.ExampleSessionSecret, so the guard would not catch it")
 	}
 }

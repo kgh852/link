@@ -2,7 +2,7 @@
 
 Short links and file bundles for go.rlarngus.club.
 
-    docker compose up --build
+    cp .env.example .env && docker compose up --build
 
 Image: `ghcr.io/kgh852/link` (linux/amd64, linux/arm64)
 

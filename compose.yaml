@@ -1,0 +1,52 @@
+name: link
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: link
+      POSTGRES_PASSWORD: link
+      POSTGRES_DB: link
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [postgres:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "link"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  s3:
+    image: chrislusf/seaweedfs:4.59
+    command: server -s3 -dir=/data -volume.max=100 -master.volumeSizeLimitMB=64
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: [s3:/data]
+
+  s3-bucket:
+    image: chrislusf/seaweedfs:4.59
+    depends_on: [s3]
+    entrypoint:
+      - sh
+      - -c
+      - until curl -s -o /dev/null -w '%{http_code}' -X PUT http://s3:8333/link | grep -qE '^(200|409)$'; do sleep 1; done
+    restart: "no"
+
+  app:
+    build: .
+    env_file: .env
+    read_only: true
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:9090:9090"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      s3-bucket: {condition: service_completed_successfully}
+
+volumes:
+  postgres:
+  s3:
