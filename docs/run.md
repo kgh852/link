@@ -18,7 +18,29 @@ Every image carries a provenance attestation and an SBOM.
 - Works on a read-only root filesystem. It writes nothing to disk.
 - `ENTRYPOINT ["/link"]`, no arguments. Configuration is env only, see [config.md](config.md).
 - Ports: `8080` app, `9090` metrics.
-- Probes: liveness `/healthz`, readiness `/readyz` on 8080.
+- Probes: liveness `/healthz`, readiness `/readyz` on 8080. `/readyz` fails while Postgres
+  does not answer a ping, so a pod that lost its database stops receiving traffic.
+
+## Startup
+
+1. Read and validate every variable. Any problem: print the full list, exit 1.
+2. Open a fixed-size Postgres pool (4 connections unless `pool_max_conns` is in the URL)
+   and ping it. Unreachable within 30 seconds: exit 1 and let Kubernetes restart the pod.
+3. With `LINK_MIGRATE_ON_START=true`, apply pending migrations under a Postgres advisory
+   lock, so replicas starting together apply each migration once.
+4. Start listening.
+
+A fixed-size pool (min = max) opens every connection at startup instead of in a burst under
+the first traffic spike.
+
+### Migrations during a rolling update
+
+Old and new pods share the schema while a rollout runs. Every migration must work with the
+previous release's code:
+
+- Add columns as nullable or with a default; never rename or drop in the same release.
+- Remove a column only after a release that no longer reads it is fully rolled out.
+- Never edit an applied migration file; add a new one.
 
 ## Shutdown
 
@@ -68,17 +90,38 @@ A panic in a handler returns `500`, is logged with the request ID, and is counte
 | `link_downloads_total` | counter | `type` (`file`, `zip`) |
 | `link_upload_bytes_total` | counter | |
 | `link_clicks_dropped_total` | counter | |
+| `link_dependency_errors_total` | counter | `dependency` (`postgres`, later `redis`, `s3`, `oidc`) |
 | `link_build_info` | gauge | `version` |
 
 `route` is the router pattern such as `/{code}`, never the requested path, so series count
 stays fixed no matter how many links exist. Requests that match no route share `route="unmatched"`.
 Go runtime and process metrics (`go_*`, `process_*`) are exported as well.
 
+With no log collection in lab, `link_dependency_errors_total` is what ties a rise in `5xx`
+to its cause after the pod's logs are gone. See [adr/0004](adr/0004-metrics-without-log-collection.md).
+
 ## Logs
 
 One JSON line per event on stdout. Request lines carry `route`, `method`, `status`,
 `duration_ms` and `request_id`. Server errors log at `error`, probe requests at `debug`,
 everything else at `info`. Secrets and client IPs are never logged.
+
+## Wiring in lab
+
+| Piece | What to set |
+|---|---|
+| Metrics | `ServiceMonitor` on the Service port `9090` (kube-prometheus-stack) |
+| Alerts | `PrometheusRule`, routed by Alertmanager to Discord |
+| Logs | Not collected. Read with `kubectl logs` while the pod exists. |
+| Grafana, link stats | PostgreSQL data source with a read-only role on `clicks` and `links` |
+
+Starting alerts:
+
+| Alert | Expression | For |
+|---|---|---|
+| High 5xx ratio | `sum(rate(link_http_requests_total{code=~"5.."}[5m])) / sum(rate(link_http_requests_total[5m])) > 0.01` | 5m |
+| Target down | `up{job=~".*link.*"} == 0` | 2m |
+| Dependency failing | `sum by (dependency) (rate(link_dependency_errors_total[5m])) > 0` | 5m |
 
 ## Release
 

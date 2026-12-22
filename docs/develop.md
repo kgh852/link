@@ -26,6 +26,14 @@ Without a local golangci-lint, run the same version CI uses:
 docker run --rm -v "$PWD":/src -w /src golangci/golangci-lint:v2.16.0 golangci-lint run
 ```
 
+Store and startup tests need a Postgres they can create databases in. Each test makes its
+own `link_test_*` database and drops it afterwards. Without the compose stack:
+
+```sh
+docker run -d --name link-pg-test -e POSTGRES_USER=link -e POSTGRES_PASSWORD=link -p 55432:5432 postgres:18
+export LINK_TEST_DATABASE_URL=postgres://link:link@localhost:55432/link?sslmode=disable
+```
+
 With the compose stack running:
 
 ```sh
