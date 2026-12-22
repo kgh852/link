@@ -50,3 +50,14 @@ func TestGoRuntimeMetricsRegistered(t *testing.T) {
 		t.Errorf("go runtime metrics missing:\n%s", out)
 	}
 }
+
+func TestDependencyErrorsCountedPerDependency(t *testing.T) {
+	m := metrics.New("test")
+
+	m.DependencyError("postgres")
+	m.DependencyError("postgres")
+
+	if !strings.Contains(scrape(t, m), `link_dependency_errors_total{dependency="postgres"} 2`) {
+		t.Errorf("dependency errors missing:\n%s", scrape(t, m))
+	}
+}

@@ -18,6 +18,8 @@ production values; anything relaxed for local use must be opt-in and refused out
 - cmd/link: wiring only.
 - internal/<pkg>: one concern per package. Handlers call links/stats, never store directly.
 - migrations/: goose SQL, embedded. Never edit an applied migration; add a new one.
+  Old and new pods share the schema during a rollout: expand first, contract a release later.
+- internal/store/storetest: per-test throwaway databases. Use it instead of the shared DB.
 - web/: templates and static files, embedded.
 - docs/: how it works and how to run it. docs/adr/ holds decisions.
 
