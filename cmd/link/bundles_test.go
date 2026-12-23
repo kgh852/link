@@ -21,6 +21,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
@@ -316,5 +317,56 @@ func TestRecipientDownloadsTheWholeBundleAsZip(t *testing.T) {
 	}
 	if again := send(t, http.MethodGet, fmt.Sprintf("%s/%s/zip", site, created["code"]), "", ""); again.status != http.StatusGone {
 		t.Errorf("second zip: %d, want 410 after the one allowed download", again.status)
+	}
+}
+
+func TestAdminManagesLinksEndToEnd(t *testing.T) {
+	redisURL := os.Getenv("LINK_TEST_REDIS_URL")
+	if redisURL == "" {
+		t.Skip("LINK_TEST_REDIS_URL not set")
+	}
+	endpoint := e2eBucket(t)
+	env := validEnv(storetest.New(t).URL, "")
+	env["LINK_S3_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = endpoint, "link-e2e", "true"
+	env["LINK_REDIS_URL"] = redisURL
+	addr, _ := startApp(t, env)
+	site := "http://" + addr
+
+	_, b := post(t, site+"/api/bundles", "application/json", bytes.NewBufferString(`{"title":"Manage"}`))
+	id := int64(b["id"].(float64))
+	var src bytes.Buffer
+	_ = png.Encode(&src, image.NewRGBA(image.Rect(0, 0, 50, 50)))
+	body, contentType := uploadBody(t, "a.png", src.Bytes())
+	_, uploaded := post(t, fmt.Sprintf("%s/api/bundles/%d/files", site, id), contentType, body)
+	if got := send(t, http.MethodGet, fmt.Sprintf("%s/%s", site, b["code"]), "", ""); got.status != http.StatusOK {
+		t.Fatalf("gallery before disabling: %d", got.status)
+	}
+
+	list := send(t, http.MethodGet, site+"/api/links?kind=bundle&q=Manage", "", "")
+	if list.status != http.StatusOK || !strings.Contains(list.body, `"file_count":1`) {
+		t.Fatalf("list %d %s", list.status, list.body)
+	}
+	patch := send(t, http.MethodPatch, fmt.Sprintf("%s/api/links/%d", site, id), "application/json", `{"disabled":true}`)
+	if patch.status != http.StatusOK {
+		t.Fatalf("patch %d %s", patch.status, patch.body)
+	}
+	if got := send(t, http.MethodGet, fmt.Sprintf("%s/%s", site, b["code"]), "", ""); got.status != http.StatusGone {
+		t.Errorf("gallery right after disabling: %d, want 410 (cache entry dropped)", got.status)
+	}
+
+	if del := send(t, http.MethodDelete, fmt.Sprintf("%s/api/links/%d", site, id), "", ""); del.status != http.StatusNoContent {
+		t.Fatalf("delete %d %s", del.status, del.body)
+	}
+	if got := send(t, http.MethodGet, fmt.Sprintf("%s/%s", site, b["code"]), "", ""); got.status != http.StatusNotFound {
+		t.Errorf("after delete: %d", got.status)
+	}
+	client := objects.NewClient(objects.Options{Endpoint: endpoint, Region: "us-east-1", AccessKey: "a", SecretKey: "b", PathStyle: true})
+	prefix := fmt.Sprintf("bundles/%d/%s", id, uploaded["id"])
+	left, err := client.ListObjectsV2(t.Context(), &s3.ListObjectsV2Input{Bucket: aws.String("link-e2e"), Prefix: &prefix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left.Contents) != 0 {
+		t.Errorf("%d objects left under %s", len(left.Contents), prefix)
 	}
 }

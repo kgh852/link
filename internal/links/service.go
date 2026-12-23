@@ -13,6 +13,11 @@ const codeAttempts = 5
 type Repository interface {
 	CreateLink(ctx context.Context, l Link) (Link, error)
 	LinkByCode(ctx context.Context, code string) (Link, error)
+	LinkByID(ctx context.Context, id int64) (Link, error)
+	ListLinks(ctx context.Context, f ListFilter) ([]Summary, error)
+	FilesByLink(ctx context.Context, linkID int64) ([]File, error)
+	UpdateLink(ctx context.Context, id int64, c Change) (Link, error)
+	DeleteLink(ctx context.Context, id int64) (Link, []File, error)
 }
 
 type Cache interface {

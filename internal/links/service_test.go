@@ -10,9 +10,13 @@ import (
 )
 
 type fakeRepo struct {
-	byCode  map[string]links.Link
-	taken   map[string]bool
-	lookups int
+	byCode     map[string]links.Link
+	taken      map[string]bool
+	lookups    int
+	files      map[int64][]links.File
+	listed     int
+	lastFilter links.ListFilter
+	changes    []links.Change
 }
 
 func newFakeRepo() *fakeRepo {

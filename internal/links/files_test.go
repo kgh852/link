@@ -477,3 +477,16 @@ func (o *lockedObjects) Put(ctx context.Context, key string, body io.Reader, con
 	defer o.mu.Unlock()
 	return o.fakeObjects.Put(ctx, key, bytes.NewReader(data), contentType)
 }
+
+func TestRemoveObjectsDeletesOriginalsAndThumbnails(t *testing.T) {
+	f := newFilesFixture(50, 1<<20)
+	img, _ := f.files.Add(t.Context(), bundleID, links.Upload{Name: "a.png", Body: bytes.NewReader(pngHeader)})
+	fileID2 := uuid.New()
+	f.objects.stored["bundles/1/doc"] = []byte("pdf")
+
+	f.files.RemoveObjects(t.Context(), []links.File{img, {ID: fileID2, ObjectKey: "bundles/1/doc"}})
+
+	if len(f.objects.stored) != 0 {
+		t.Errorf("left behind: %v", keys(f.objects.stored))
+	}
+}

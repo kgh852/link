@@ -20,17 +20,6 @@ type createBundleRequest struct {
 	MaxDownloads *int       `json:"max_downloads"`
 }
 
-type bundleResponse struct {
-	ID           int64      `json:"id"`
-	Code         string     `json:"code"`
-	URL          string     `json:"url"`
-	Title        string     `json:"title"`
-	Locked       bool       `json:"locked"`
-	ExpiresAt    *time.Time `json:"expires_at"`
-	MaxDownloads *int       `json:"max_downloads"`
-	CreatedAt    time.Time  `json:"created_at"`
-}
-
 func (h handlers) createBundle(w http.ResponseWriter, r *http.Request) {
 	var req createBundleRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -42,14 +31,7 @@ func (h handlers) createBundle(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.bundleResponse(l))
-}
-
-func (h handlers) bundleResponse(l links.Link) bundleResponse {
-	return bundleResponse{
-		ID: l.ID, Code: l.Code, URL: h.BaseURL + "/" + l.Code, Title: l.Title, Locked: l.PasswordHash != "",
-		ExpiresAt: l.ExpiresAt, MaxDownloads: l.MaxDownloads, CreatedAt: l.CreatedAt,
-	}
+	writeJSON(w, http.StatusCreated, h.linkResponse(l))
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
