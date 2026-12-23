@@ -99,6 +99,7 @@ type filesFixture struct {
 	objects       *fakeObjects
 	files         *links.Files
 	storageErrors []error
+	storedBytes   []int64
 	thumbInputs   [][]byte
 	thumbErr      error
 }
@@ -123,6 +124,7 @@ func newFilesFixture(maxFiles int, maxSize int64) *filesFixture {
 		MaxFiles:       maxFiles,
 		MaxFileSize:    maxSize,
 		OnStorageError: func(err error) { f.storageErrors = append(f.storageErrors, err) },
+		OnStored:       func(n int64) { f.storedBytes = append(f.storedBytes, n) },
 		MakeThumbnail: func(src []byte) (thumbs.Thumbnail, error) {
 			f.thumbInputs = append(f.thumbInputs, src)
 			if f.thumbErr != nil {
@@ -418,6 +420,7 @@ func TestThumbnailsAreMadeOneAtATime(t *testing.T) {
 		MaxFiles:       50,
 		MaxFileSize:    1 << 20,
 		OnStorageError: func(error) {},
+		OnStored:       func(int64) {},
 		MakeThumbnail: func([]byte) (thumbs.Thumbnail, error) {
 			mu.Lock()
 			running++
@@ -488,5 +491,20 @@ func TestRemoveObjectsDeletesOriginalsAndThumbnails(t *testing.T) {
 
 	if len(f.objects.stored) != 0 {
 		t.Errorf("left behind: %v", keys(f.objects.stored))
+	}
+}
+
+func TestStoredBytesReportedOnlyForKeptFiles(t *testing.T) {
+	f := newFilesFixture(50, 1<<20)
+	if _, err := f.files.Add(t.Context(), bundleID, links.Upload{Name: "a.txt", Body: strings.NewReader("hello")}); err != nil {
+		t.Fatal(err)
+	}
+	f.repo.createErr = errors.New("insert failed")
+	_, _ = f.files.Add(t.Context(), bundleID, links.Upload{Name: "b.txt", Body: strings.NewReader("lost")})
+	f.repo.createErr = nil
+	_, _ = f.files.Add(t.Context(), bundleID, links.Upload{Name: "c.txt", Body: strings.NewReader(strings.Repeat("x", 2<<20))})
+
+	if len(f.storedBytes) != 1 || f.storedBytes[0] != 5 {
+		t.Errorf("reported %v, want [5]", f.storedBytes)
 	}
 }

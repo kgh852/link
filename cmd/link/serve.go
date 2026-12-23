@@ -211,6 +211,7 @@ func adminDeps(cfg config.Config, db *store.Store, linkService *links.Service, b
 				m.DependencyError("s3")
 				logger.Warn("object storage", "error", err)
 			},
+			OnStored:      m.UploadBytes,
 			MakeThumbnail: thumbs.Make,
 		}),
 		Logger:         logger,
