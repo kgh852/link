@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/kgh852/link/internal/clientip"
 	"github.com/kgh852/link/internal/links"
 	"github.com/kgh852/link/internal/metrics"
 	"github.com/kgh852/link/internal/public"
@@ -38,6 +40,7 @@ type fixture struct {
 	metrics *metrics.Metrics
 	repo    *fakeShareRepo
 	objects fakeObjects
+	limiter *fakeLimiter
 	clock   *time.Time
 }
 
@@ -60,6 +63,7 @@ func newFixtureWith(homeURL string, resolver fakeResolver) fixture {
 	f := fixture{
 		router: chi.NewRouter(), metrics: metrics.New("test"), clock: &clock,
 		repo: &fakeShareRepo{counted: map[int64]int{}}, objects: fakeObjects{"k": "jpeg bytes", "d": "pdf bytes"},
+		limiter: newFakeLimiter(),
 	}
 	nowFn := func() time.Time { return *f.clock }
 	public.Mount(f.router, public.Deps{
@@ -72,6 +76,9 @@ func newFixtureWith(homeURL string, resolver fakeResolver) fixture {
 		Now:          nowFn,
 		HomeURL:      homeURL,
 		UnlockSecret: []byte("0123456789abcdef0123456789abcdef"),
+		Limiter:      f.limiter,
+		ClientIP:     clientip.New([]netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")}).From,
+		PageRate:     public.Rate{Count: 60, Per: time.Minute},
 	})
 	return f
 }

@@ -29,8 +29,9 @@ Redis is optional at runtime.
 - During a Redis outage each redirect waits up to about 0.3 s for the failed cache call
   before reading Postgres.
 - Postgres load rises to one query per redirect. At current traffic that is negligible.
-- Features that need Redis for correctness (admin sessions, rate limits) must decide their
-  own failure mode when they are added.
+- Features that need Redis for correctness must decide their own failure mode when they
+  are added. Rate limits: [0010](0010-rate-limit-in-redis-with-memory-fallback.md).
+  Admin sessions: not yet.
 
 ## Revisit when
 

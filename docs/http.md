@@ -23,7 +23,18 @@ downloads return `410`.
 its target applies to people who opened it before.
 See [sharing.md](sharing.md#access-checks) for the order of checks.
 
-Public routes are limited to `LINK_RATE_LIMIT` per client IP (default `60/m`), `429` above it.
+Public routes are limited per client IP, counted in Redis so all pods share one count:
+
+| Scope | Routes | Limit |
+|---|---|---|
+| `page` | `/{code}`, `/{code}/f/{fileID}`, `/{code}/zip` | `LINK_RATE_LIMIT` (default `60/m`) |
+| `thumbnail` | `/{code}/t/{fileID}` | 10 × `LINK_RATE_LIMIT`, since one gallery view loads up to 50 |
+| `unlock` | `POST /{code}/unlock` | 5 per minute, checked before the password |
+
+Above the limit: `429` page in Korean with `Retry-After` in seconds, and
+`link_rate_limited_total{scope}` rises. Unknown codes count too, so codes cannot be guessed
+quickly. `/`, `/robots.txt`, `/static/*` and the probes are not limited.
+See [adr/0010](adr/0010-rate-limit-in-redis-with-memory-fallback.md).
 
 ## Admin
 
@@ -91,3 +102,10 @@ buffered to memory or disk. `201` returns `{id, name, size, content_type, positi
 
 `X-Forwarded-For` is used only when the direct peer is inside `LINK_TRUSTED_PROXIES`.
 Otherwise the peer address is the client IP. This decides rate limits and the visitor hash.
+
+- The header is read from the right, skipping trusted hops; the first untrusted address is
+  the client. Entries to its left were written by the client and are ignored, so a forged
+  header cannot pick another IP.
+- If every hop is trusted, the leftmost is used. An entry that is not an IP stops the walk
+  and the peer is used.
+- IPv4-mapped IPv6 addresses are reduced to IPv4, so one client is one key.

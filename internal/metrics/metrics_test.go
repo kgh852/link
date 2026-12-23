@@ -81,3 +81,13 @@ func TestDownloadsCountedByType(t *testing.T) {
 		t.Errorf("download not counted:\n%s", scrape(t, m))
 	}
 }
+
+func TestRateLimitedCountedByScope(t *testing.T) {
+	m := metrics.New("test")
+
+	m.RateLimited("unlock")
+
+	if !strings.Contains(scrape(t, m), `link_rate_limited_total{scope="unlock"} 1`) {
+		t.Errorf("refusal not counted:\n%s", scrape(t, m))
+	}
+}
