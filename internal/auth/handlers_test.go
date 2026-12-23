@@ -376,3 +376,18 @@ func TestPagesDuringSessionStoreOutage(t *testing.T) {
 		t.Errorf("status %d, want 503 rather than a login loop", rec.Code)
 	}
 }
+
+func TestPagesWhileRedisCircuitIsOpen(t *testing.T) {
+	dead, _ := cache.Open("redis://127.0.0.1:1/0")
+	t.Cleanup(func() { _ = dead.Close() })
+	dead.AddHook(cache.NewBreaker(cache.BreakerOptions{Threshold: 1, Cooldown: time.Hour, Now: time.Now, OnChange: func(bool) {}}))
+	_ = dead.Ping(t.Context()).Err()
+	f := newFlowWith(t, func(d *auth.Deps) { d.Sessions = auth.NewSessions(dead, "x:", time.Hour) })
+	f.router.With(f.pageGuard).Get("/admin", func(http.ResponseWriter, *http.Request) {})
+
+	rec := f.do(http.MethodGet, "/admin", nil, nil, &http.Cookie{Name: "__Host-session", Value: "abc"})
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status %d, want 503 while redis is skipped", rec.Code)
+	}
+}

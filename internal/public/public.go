@@ -23,11 +23,11 @@ type Resolver interface {
 }
 
 type Sharing interface {
-	Open(ctx context.Context, code string, unlocked bool) (links.Gallery, error)
-	Download(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
-	Thumbnail(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error)
+	Open(ctx context.Context, l links.Link, unlocked bool) (links.Gallery, error)
+	Download(ctx context.Context, l links.Link, fileID uuid.UUID, unlocked bool) (string, error)
+	Thumbnail(ctx context.Context, l links.Link, fileID uuid.UUID, unlocked bool) (string, error)
 	Unlock(ctx context.Context, code, password string) (links.Link, error)
-	Zip(ctx context.Context, code string, unlocked bool) (links.Archive, error)
+	Zip(ctx context.Context, l links.Link, unlocked bool) (links.Archive, error)
 }
 
 type Deps struct {

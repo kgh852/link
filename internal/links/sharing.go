@@ -44,9 +44,8 @@ type Gallery struct {
 	Files []File
 }
 
-func (s *Sharing) Open(ctx context.Context, code string, unlocked bool) (Gallery, error) {
-	l, err := s.bundle(ctx, code)
-	if err != nil {
+func (s *Sharing) Open(ctx context.Context, l Link, unlocked bool) (Gallery, error) {
+	if err := requireBundle(l); err != nil {
 		return Gallery{}, err
 	}
 	if err := l.Viewable(s.deps.Now()); err != nil {
@@ -62,9 +61,8 @@ func (s *Sharing) Open(ctx context.Context, code string, unlocked bool) (Gallery
 	return Gallery{Link: l, Files: files}, nil
 }
 
-func (s *Sharing) Download(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error) {
-	l, err := s.bundle(ctx, code)
-	if err != nil {
+func (s *Sharing) Download(ctx context.Context, l Link, fileID uuid.UUID, unlocked bool) (string, error) {
+	if err := requireBundle(l); err != nil {
 		return "", err
 	}
 	if err := l.Downloadable(s.deps.Now()); err != nil {
@@ -87,9 +85,8 @@ func (s *Sharing) Download(ctx context.Context, code string, fileID uuid.UUID, u
 	return url, nil
 }
 
-func (s *Sharing) Thumbnail(ctx context.Context, code string, fileID uuid.UUID, unlocked bool) (string, error) {
-	l, err := s.bundle(ctx, code)
-	if err != nil {
+func (s *Sharing) Thumbnail(ctx context.Context, l Link, fileID uuid.UUID, unlocked bool) (string, error) {
+	if err := requireBundle(l); err != nil {
 		return "", err
 	}
 	if err := l.Viewable(s.deps.Now()); err != nil {
@@ -134,10 +131,14 @@ func (s *Sharing) bundle(ctx context.Context, code string) (Link, error) {
 	if err != nil {
 		return Link{}, err
 	}
+	return l, requireBundle(l)
+}
+
+func requireBundle(l Link) error {
 	if l.Kind != KindBundle {
-		return Link{}, ErrNotFound
+		return ErrNotFound
 	}
-	return l, nil
+	return nil
 }
 
 func checkUnlocked(l Link, unlocked bool) error {

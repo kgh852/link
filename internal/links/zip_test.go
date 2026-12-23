@@ -43,7 +43,7 @@ func TestZipCountsOnceAndStreamsEveryFile(t *testing.T) {
 	f.repo.files[1] = append(f.repo.files[1], links.File{ID: uuid.New(), LinkID: 1, ObjectKey: "bundles/1/doc", Name: "계약서.pdf"})
 	f.objects["bundles/1/doc"] = "pdf bytes"
 
-	archive, err := f.sharing.Zip(t.Context(), "trip", false)
+	archive, err := f.sharing.Zip(t.Context(), f.link("trip"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestZipEntryNamesAreUniqueAndSafe(t *testing.T) {
 		f.repo.files[1] = append(f.repo.files[1], links.File{ID: uuid.New(), LinkID: 1, ObjectKey: key, Name: n})
 	}
 
-	archive, _ := f.sharing.Zip(t.Context(), "trip", false)
+	archive, _ := f.sharing.Zip(t.Context(), f.link("trip"), false)
 	var out bytes.Buffer
 	if err := archive.Write(t.Context(), &out); err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestZipNameFallsBackToCode(t *testing.T) {
 	f := newSharingFixture()
 	f.repo.files[4] = []links.File{{ID: photoID, LinkID: 4, ObjectKey: "bundles/1/photo", Name: "x"}}
 
-	archive, err := f.sharing.Zip(t.Context(), "secret", true)
+	archive, err := f.sharing.Zip(t.Context(), f.link("secret"), true)
 	if err != nil || archive.Name != "secret.zip" {
 		t.Errorf("name %q err %v", archive.Name, err)
 	}
@@ -117,7 +117,7 @@ func TestZipRejectionsDoNotCount(t *testing.T) {
 	}
 	for _, tc := range cases {
 		f := newSharingFixture()
-		_, err := f.sharing.Zip(t.Context(), tc.code, tc.unlocked)
+		_, err := f.sharing.Zip(t.Context(), f.link(tc.code), tc.unlocked)
 		if !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.code, err, tc.want)
 		}
@@ -131,10 +131,10 @@ func TestZipStopsAtTheDownloadLimit(t *testing.T) {
 	f := newSharingFixture()
 	f.repo.limit[1] = 1
 
-	if _, err := f.sharing.Zip(t.Context(), "trip", false); err != nil {
+	if _, err := f.sharing.Zip(t.Context(), f.link("trip"), false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.sharing.Zip(t.Context(), "trip", false); !errors.Is(err, links.ErrDownloadLimit) {
+	if _, err := f.sharing.Zip(t.Context(), f.link("trip"), false); !errors.Is(err, links.ErrDownloadLimit) {
 		t.Errorf("second zip: %v", err)
 	}
 }
@@ -143,7 +143,7 @@ func TestZipWriteFailsWhenAnObjectIsMissing(t *testing.T) {
 	f := newSharingFixture()
 	delete(f.objects, "bundles/1/photo")
 
-	archive, _ := f.sharing.Zip(t.Context(), "trip", false)
+	archive, _ := f.sharing.Zip(t.Context(), f.link("trip"), false)
 	if err := archive.Write(t.Context(), io.Discard); err == nil {
 		t.Error("want an error for a missing object")
 	}
@@ -151,7 +151,7 @@ func TestZipWriteFailsWhenAnObjectIsMissing(t *testing.T) {
 
 func TestZipWriteStopsWhenTheRequestEnds(t *testing.T) {
 	f := newSharingFixture()
-	archive, _ := f.sharing.Zip(t.Context(), "trip", false)
+	archive, _ := f.sharing.Zip(t.Context(), f.link("trip"), false)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -164,7 +164,7 @@ func TestZipWriteFailsWhenAnObjectBreaksMidway(t *testing.T) {
 	f := newSharingFixture()
 	f.objects["bundles/1/photo"] = brokenBody
 
-	archive, _ := f.sharing.Zip(t.Context(), "trip", false)
+	archive, _ := f.sharing.Zip(t.Context(), f.link("trip"), false)
 	if err := archive.Write(t.Context(), io.Discard); err == nil {
 		t.Error("want an error when reading an object fails")
 	}

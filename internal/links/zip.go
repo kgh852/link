@@ -21,9 +21,8 @@ type Archive struct {
 	objects ObjectReader
 }
 
-func (s *Sharing) Zip(ctx context.Context, code string, unlocked bool) (Archive, error) {
-	l, err := s.bundle(ctx, code)
-	if err != nil {
+func (s *Sharing) Zip(ctx context.Context, l Link, unlocked bool) (Archive, error) {
+	if err := requireBundle(l); err != nil {
 		return Archive{}, err
 	}
 	if err := l.Downloadable(s.deps.Now()); err != nil {

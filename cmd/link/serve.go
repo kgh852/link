@@ -30,14 +30,16 @@ import (
 )
 
 const (
-	cacheKeyPrefix    = "link:code:"
-	limitKeyPrefix    = "link:"
-	sessionKeyPrefix  = "link:"
-	multipartOverhead = 1 << 20
-	startupTimeout    = 30 * time.Second
-	shutdownTimeout   = 25 * time.Second
-	readHeaderTimeout = 10 * time.Second
-	idleTimeout       = 120 * time.Second
+	cacheKeyPrefix        = "link:code:"
+	limitKeyPrefix        = "link:"
+	sessionKeyPrefix      = "link:"
+	redisBreakerThreshold = 3
+	redisBreakerCooldown  = 5 * time.Second
+	multipartOverhead     = 1 << 20
+	startupTimeout        = 30 * time.Second
+	shutdownTimeout       = 25 * time.Second
+	readHeaderTimeout     = 10 * time.Second
+	idleTimeout           = 120 * time.Second
 )
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -133,6 +135,18 @@ func openRedis(ctx context.Context, cfg config.Config, logger *slog.Logger) (*re
 	if err != nil {
 		return nil, err
 	}
+	client.AddHook(cache.NewBreaker(cache.BreakerOptions{
+		Threshold: redisBreakerThreshold,
+		Cooldown:  redisBreakerCooldown,
+		Now:       time.Now,
+		OnChange: func(open bool) {
+			if open {
+				logger.Warn("redis circuit open, skipping redis", "cooldown", redisBreakerCooldown)
+				return
+			}
+			logger.Info("redis circuit closed")
+		},
+	}))
 	if err := client.Ping(ctx).Err(); err != nil {
 		logger.Warn("redis unavailable at startup, serving from postgres", "error", err)
 	}
