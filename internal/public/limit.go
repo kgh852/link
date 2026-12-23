@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/kgh852/link/internal/ratelimit"
+
+	"github.com/kgh852/link/web"
 )
 
 const (
@@ -48,6 +50,6 @@ func (h handlers) limit(rule ratelimit.Rule) func(http.Handler) http.Handler {
 }
 
 func PageLimit(deps Deps) func(http.Handler) http.Handler {
-	h := handlers{Deps: deps, pages: newPages()}
+	h := handlers{Deps: deps, pages: newPages(web.MustStaticAssets())}
 	return h.limit(pageRule(deps.PageRate))
 }

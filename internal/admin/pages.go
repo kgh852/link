@@ -82,8 +82,8 @@ type pages struct {
 	tmpl *template.Template
 }
 
-func newPages() pages {
-	funcs := template.FuncMap{"bytes": web.HumanBytes, "iso": isoTime}
+func newPages(assets *web.Assets) pages {
+	funcs := template.FuncMap{"bytes": web.HumanBytes, "iso": isoTime, "asset": assets.Path}
 	return pages{tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(web.FS, "templates/admin/*.html"))}
 }
 
@@ -96,7 +96,7 @@ func isoTime(t *time.Time) string {
 
 func MountPages(r chi.Router, deps Deps) {
 	h := handlers{deps}
-	p := newPages()
+	p := newPages(web.MustStaticAssets())
 	r.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, linksTab().path, http.StatusFound)
 	})

@@ -17,8 +17,8 @@ type pages struct {
 	tmpl *template.Template
 }
 
-func newPages() pages {
-	funcs := template.FuncMap{"bytes": web.HumanBytes}
+func newPages(assets *web.Assets) pages {
+	funcs := template.FuncMap{"bytes": web.HumanBytes, "asset": assets.Path}
 	return pages{tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(web.FS, "templates/*.html"))}
 }
 

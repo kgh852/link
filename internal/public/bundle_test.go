@@ -107,6 +107,9 @@ func TestGalleryListsFilesAndEscapesTitle(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("status %d type %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
+	if !strings.Contains(body, `href="/static/site.css?v=`) {
+		t.Error("stylesheet not versioned, so a CDN can serve an old one")
+	}
 	if !strings.Contains(body, "바다.jpg") || !strings.Contains(body, `href="/photos/f/`+fileID.String()+`"`) || !strings.Contains(body, "2.0 MiB") {
 		t.Errorf("file missing from gallery:\n%s", body)
 	}
