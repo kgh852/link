@@ -9,21 +9,26 @@
 <link rel="stylesheet" href="{{asset "site.css"}}">
 <script src="{{asset "admin.js"}}" defer></script>
 </head>
-<body class="admin">
-<header class="topbar">
-<div class="container topbar-inner">
-<a class="brand" href="/admin/links"><span class="brand-mark" aria-hidden="true"></span>link</a>
-<nav class="tabs" aria-label="메뉴">
-<a href="/admin/links"{{if eq .Tab "links"}} aria-current="page"{{end}}>링크</a>
-<a href="/admin/shares"{{if eq .Tab "shares"}} aria-current="page"{{end}}>파일 공유</a>
-</nav>
-<div class="account">{{if .CSRF}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><span class="muted">{{.User}}</span><button class="btn ghost small">로그아웃</button></form>{{else if .User}}<span class="muted">{{.User}}</span>{{end}}</div>
-</div>
+<body class="app">
+<header class="appbar">
+<a class="wordmark" href="/admin/shares">link</a>
+<div class="account">{{if .CSRF}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><span>{{.User}}</span><button class="link-button">로그아웃</button></form>{{else if .User}}<span>{{.User}}</span>{{end}}</div>
 </header>
-<main class="container">{{end}}
+<div class="shell">
+<nav class="sidebar" aria-label="메뉴">
+<a href="/admin/shares"{{if eq .Tab "shares"}} aria-current="page"{{end}}>{{template "icon-folder"}}파일</a>
+<a href="/admin/links"{{if eq .Tab "links"}} aria-current="page"{{end}}>{{template "icon-link"}}링크</a>
+</nav>
+<main class="content">{{end}}
 {{define "admin_foot"}}</main>
+</div>
+<div class="transfers" id="transfers" hidden><div class="transfers-head"><span>업로드</span><button type="button" class="link-button" data-close-transfers>닫기</button></div><ul class="uploads"></ul></div>
 </body>
 </html>{{end}}
-{{define "status"}}<span class="pill {{.Class}}">{{.Label}}</span>{{end}}
-{{define "search"}}<form class="search" method="get" action="{{.Path}}"><input type="search" name="q" value="{{.Query}}" placeholder="검색" aria-label="검색"></form>{{end}}
-{{define "more"}}{{with .Next}}<p class="more"><a class="btn ghost" href="{{.}}">더 보기</a></p>{{end}}{{end}}
+{{define "status"}}{{if ne .Class "on"}}<span class="tag {{.Class}}">{{.Label}}</span>{{end}}{{end}}
+{{define "search"}}<form class="search" method="get" action="{{.Path}}"><input type="search" name="q" value="{{.Query}}" placeholder="이 위치에서 검색" aria-label="검색"></form>{{end}}
+{{define "more"}}{{with .Next}}<p class="more"><a class="btn" href="{{.}}">더 보기</a></p>{{end}}{{end}}
+{{define "icon-folder"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.4l2 2h8.6A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>{{end}}
+{{define "icon-link"}}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>{{end}}
+{{define "folder-big"}}<svg class="folder-icon" viewBox="0 0 48 40" aria-hidden="true"><path fill="#f5c451" d="M2 6a4 4 0 0 1 4-4h11l4 4h21a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z"/><path fill="#ffd96b" d="M2 12a3 3 0 0 1 3-3h38a3 3 0 0 1 3 3v22a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z"/></svg>{{end}}
+{{define "file-small"}}<svg class="file-small" viewBox="0 0 24 24" aria-hidden="true"><path fill="#eef1f5" stroke="#b6bdc7" d="M6 2.5h8l4.5 4.5v14a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5z"/><path fill="none" stroke="#b6bdc7" d="M14 2.5V7h4.5"/></svg>{{end}}

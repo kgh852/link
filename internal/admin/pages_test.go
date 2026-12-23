@@ -33,10 +33,10 @@ func page(t *testing.T, f *fixture, target string) (int, string) {
 	return rec.Code, rec.Body.String()
 }
 
-func TestAdminRootOpensLinksTab(t *testing.T) {
+func TestAdminRootOpensFiles(t *testing.T) {
 	f := newFixture(1 << 20)
 	rec := call(t, f, http.MethodGet, "/admin", "")
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/admin/links" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/admin/shares" {
 		t.Errorf("status %d location %q", rec.Code, rec.Header().Get("Location"))
 	}
 	if rec := call(t, f, http.MethodGet, "/admin/new", ""); rec.Code != http.StatusNotFound {
@@ -189,5 +189,14 @@ func TestSharesNextPageStaysOnTheTab(t *testing.T) {
 
 	if _, body := page(t, f, "/admin/shares"); !strings.Contains(body, `href="/admin/shares?before=9"`) {
 		t.Error("next page leaves the shares tab")
+	}
+}
+
+func TestFileKindFollowsTheExtension(t *testing.T) {
+	cases := map[string]string{"바다.jpg": "JPG 파일", "a.tar.gz": "GZ 파일", "README": "파일", ".env": "ENV 파일", "x.": "파일"}
+	for name, want := range cases {
+		if got := admin.FileKind(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
 	}
 }

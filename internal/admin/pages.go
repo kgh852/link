@@ -6,7 +6,9 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -83,8 +85,16 @@ type pages struct {
 }
 
 func newPages(assets *web.Assets) pages {
-	funcs := template.FuncMap{"bytes": web.HumanBytes, "iso": isoTime, "asset": assets.Path}
+	funcs := template.FuncMap{"bytes": web.HumanBytes, "iso": isoTime, "asset": assets.Path, "kind": FileKind}
 	return pages{tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(web.FS, "templates/admin/*.html"))}
+}
+
+func FileKind(name string) string {
+	ext := strings.TrimPrefix(path.Ext(name), ".")
+	if ext == "" {
+		return "파일"
+	}
+	return strings.ToUpper(ext) + " 파일"
 }
 
 func isoTime(t *time.Time) string {
@@ -98,7 +108,7 @@ func MountPages(r chi.Router, deps Deps) {
 	h := handlers{deps}
 	p := newPages(web.MustStaticAssets())
 	r.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, linksTab().path, http.StatusFound)
+		http.Redirect(w, r, sharesTab().path, http.StatusFound)
 	})
 	for _, t := range []tab{linksTab(), sharesTab()} {
 		r.Get(t.path, h.listPage(p, t))

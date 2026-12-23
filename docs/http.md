@@ -55,10 +55,10 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `/admin` | `302` to `/admin/links` |
+| GET | `/admin` | `302` to `/admin/shares` |
 | GET | `/admin/links?q=&before=` | URL links: paste-and-shorten form, list with status and copy button |
-| GET | `/admin/shares?q=&before=` | File shares: drop files to create a share and upload them, list with size, downloads and lock |
-| GET | `/admin/links/{id}` | Settings, file list with thumbnails, upload with progress, file and link delete |
+| GET | `/admin/shares?q=&before=` | File shares as folders: dropping files anywhere creates a folder and uploads them; "New folder" sets title, password, expiry and download limit |
+| GET | `/admin/links/{id}` | Folder contents (name, size, type, date) or link details; drop files to upload; settings and delete in a dialog |
 | GET | `/admin/links/{id}/files/{fileID}/thumbnail` | `302` to a presigned thumbnail URL, `no-store` |
 | GET | `/api/links` | List links, with search and paging |
 | GET | `/api/links/{id}` | One link, with its files for a bundle |
@@ -73,9 +73,11 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 ### Admin pages
 
 Server-rendered with `html/template`; `/static/admin.js` (no build step, no framework) turns
-the forms into calls to the JSON API below. Each tab lists one kind; `kind` in the query is
-ignored. Dropping files on the shares tab creates the bundle first (title from the first
-file unless given), then uploads the files one by one and shows the link. The CSRF token is in
+the forms into calls to the JSON API below. The layout is a file manager: a sidebar with
+Files and Links, a toolbar with a breadcrumb, and bundles shown as folders. Each section
+lists one kind; `kind` in the query is ignored. Dropping files on Files creates a bundle
+(title from the first file unless given), then uploads the files one by one; progress shows
+in a panel at the bottom right. The CSRF token is in
 `<meta name="csrf-token">`, so the page needs no extra request. Pages are `no-store`.
 Times are rendered in UTC and shown in the browser's time zone by the script. Uploads go one
 file at a time through `XMLHttpRequest` for upload progress, which `fetch` does not report.
