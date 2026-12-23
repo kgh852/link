@@ -80,14 +80,14 @@ func TestAdminPageSendsToLoginAndBack(t *testing.T) {
 	addr, _ := startApp(t, env)
 	site := "http://" + addr
 
-	first := send(t, http.MethodGet, site+"/admin?kind=url", "", "")
-	if first.status != http.StatusSeeOther || first.location != "/auth/login?next=%2Fadmin%3Fkind%3Durl" {
+	first := send(t, http.MethodGet, site+"/admin/links?q=x", "", "")
+	if first.status != http.StatusSeeOther || first.location != "/auth/login?next=%2Fadmin%2Flinks%3Fq%3Dx" {
 		t.Fatalf("anonymous /admin: %d %q", first.status, first.location)
 	}
 	start := send(t, http.MethodGet, site+first.location, "", "")
 	back, _ := url.Parse(idp.Approve(t, start.location, oidctest.Login{Subject: "u-1", Username: "kgh", Groups: []string{"lab-admins"}}))
 	done := send(t, http.MethodGet, site+back.RequestURI(), "", "", cookieIn(start, "__Host-login"))
-	if done.location != "/admin?kind=url" {
+	if done.location != "/admin/links?q=x" {
 		t.Errorf("after login: %q, want the page that sent us", done.location)
 	}
 

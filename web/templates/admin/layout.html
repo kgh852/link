@@ -5,16 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="csrf-token" content="{{.CSRF}}">
-<title>{{.Title}} · link 관리</title>
+<title>{{.Title}} · link</title>
 <link rel="stylesheet" href="/static/site.css">
 <script src="/static/admin.js" defer></script>
 </head>
 <body class="admin">
-<header class="bar">
-<a href="/admin">link 관리</a>
-{{if .CSRF}}<form class="logout" method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><span>{{.User}}</span><button>로그아웃</button></form>{{else if .User}}<span>{{.User}}</span>{{end}}
+<header class="topbar">
+<div class="container topbar-inner">
+<a class="brand" href="/admin/links"><span class="brand-mark" aria-hidden="true"></span>link</a>
+<nav class="tabs" aria-label="메뉴">
+<a href="/admin/links"{{if eq .Tab "links"}} aria-current="page"{{end}}>링크</a>
+<a href="/admin/shares"{{if eq .Tab "shares"}} aria-current="page"{{end}}>파일 공유</a>
+</nav>
+<div class="account">{{if .CSRF}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><span class="muted">{{.User}}</span><button class="btn ghost small">로그아웃</button></form>{{else if .User}}<span class="muted">{{.User}}</span>{{end}}</div>
+</div>
 </header>
-<main>{{end}}
+<main class="container">{{end}}
 {{define "admin_foot"}}</main>
 </body>
 </html>{{end}}
+{{define "status"}}<span class="pill {{.Class}}">{{.Label}}</span>{{end}}
+{{define "search"}}<form class="search" method="get" action="{{.Path}}"><input type="search" name="q" value="{{.Query}}" placeholder="검색" aria-label="검색"></form>{{end}}
+{{define "more"}}{{with .Next}}<p class="more"><a class="btn ghost" href="{{.}}">더 보기</a></p>{{end}}{{end}}

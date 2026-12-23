@@ -55,8 +55,9 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `/admin?q=&kind=&before=` | Link list: search, kind filter, status, downloads, copy button, next page |
-| GET | `/admin/new` | Forms for a new bundle and a new URL link |
+| GET | `/admin` | `302` to `/admin/links` |
+| GET | `/admin/links?q=&before=` | URL links: paste-and-shorten form, list with status and copy button |
+| GET | `/admin/shares?q=&before=` | File shares: drop files to create a share and upload them, list with size, downloads and lock |
 | GET | `/admin/links/{id}` | Settings, file list with thumbnails, upload with progress, file and link delete |
 | GET | `/admin/links/{id}/files/{fileID}/thumbnail` | `302` to a presigned thumbnail URL, `no-store` |
 | GET | `/api/links` | List links, with search and paging |
@@ -72,7 +73,9 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 ### Admin pages
 
 Server-rendered with `html/template`; `/static/admin.js` (no build step, no framework) turns
-the forms into calls to the JSON API below. The CSRF token is in
+the forms into calls to the JSON API below. Each tab lists one kind; `kind` in the query is
+ignored. Dropping files on the shares tab creates the bundle first (title from the first
+file unless given), then uploads the files one by one and shows the link. The CSRF token is in
 `<meta name="csrf-token">`, so the page needs no extra request. Pages are `no-store`.
 Times are rendered in UTC and shown in the browser's time zone by the script. Uploads go one
 file at a time through `XMLHttpRequest` for upload progress, which `fetch` does not report.

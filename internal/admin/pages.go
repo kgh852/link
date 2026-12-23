@@ -20,6 +20,30 @@ type pageFrame struct {
 	Title string
 	User  string
 	CSRF  string
+	Tab   string
+}
+
+type tab struct {
+	name     string
+	path     string
+	title    string
+	kind     links.Kind
+	template string
+}
+
+func linksTab() tab {
+	return tab{name: "links", path: "/admin/links", title: "링크", kind: links.KindURL, template: "links.html"}
+}
+
+func sharesTab() tab {
+	return tab{name: "shares", path: "/admin/shares", title: "파일 공유", kind: links.KindBundle, template: "shares.html"}
+}
+
+func tabOf(kind links.Kind) tab {
+	if kind == links.KindBundle {
+		return sharesTab()
+	}
+	return linksTab()
 }
 
 type row struct {
@@ -37,7 +61,7 @@ type listView struct {
 	pageFrame
 	Rows  []row
 	Query string
-	Kind  string
+	Path  string
 	Next  string
 }
 
@@ -73,55 +97,51 @@ func isoTime(t *time.Time) string {
 func MountPages(r chi.Router, deps Deps) {
 	h := handlers{deps}
 	p := newPages()
-	r.Get("/admin", h.listPage(p))
-	r.Get("/admin/new", h.newPage(p))
+	r.Get("/admin", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, linksTab().path, http.StatusFound)
+	})
+	for _, t := range []tab{linksTab(), sharesTab()} {
+		r.Get(t.path, h.listPage(p, t))
+	}
 	r.Get("/admin/links/{id}", h.detailPage(p))
 	r.Get("/admin/links/{id}/files/{fileID}/thumbnail", h.adminThumbnail)
 }
 
-func (h handlers) frame(r *http.Request, title string) pageFrame {
+func (h handlers) frame(r *http.Request, title, tabName string) pageFrame {
 	user, csrf := h.Session(r.Context())
-	return pageFrame{Title: title, User: user, CSRF: csrf}
+	return pageFrame{Title: title, User: user, CSRF: csrf, Tab: tabName}
 }
 
-func (h handlers) listPage(p pages) http.HandlerFunc {
+func (h handlers) listPage(p pages, t tab) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		filter, err := listFilter(r)
 		if err != nil {
 			p.message(w, http.StatusBadRequest, "잘못된 요청입니다")
 			return
 		}
+		filter.Kind = t.kind
 		result, err := h.Links.ListLinks(r.Context(), filter)
 		if err != nil {
 			h.pageFail(w, r, p, err)
 			return
 		}
-		view := listView{pageFrame: h.frame(r, "링크"), Query: filter.Query, Kind: string(filter.Kind)}
+		view := listView{pageFrame: h.frame(r, t.title, t.name), Query: filter.Query, Path: t.path}
 		for _, s := range result.Links {
 			view.Rows = append(view.Rows, row{Summary: s, URL: h.BaseURL + "/" + s.Code, Status: h.status(s.Link)})
 		}
 		if result.Next != 0 {
-			view.Next = nextPage(filter, result.Next)
+			view.Next = nextPage(t.path, filter.Query, result.Next)
 		}
-		p.render(w, http.StatusOK, "list.html", view)
+		p.render(w, http.StatusOK, t.template, view)
 	}
 }
 
-func nextPage(f links.ListFilter, before int64) string {
+func nextPage(path, query string, before int64) string {
 	q := url.Values{"before": {strconv.FormatInt(before, 10)}}
-	if f.Query != "" {
-		q.Set("q", f.Query)
+	if query != "" {
+		q.Set("q", query)
 	}
-	if f.Kind != "" {
-		q.Set("kind", string(f.Kind))
-	}
-	return "/admin?" + q.Encode()
-}
-
-func (h handlers) newPage(p pages) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		p.render(w, http.StatusOK, "new.html", h.frame(r, "새 링크"))
-	}
+	return path + "?" + q.Encode()
 }
 
 func (h handlers) detailPage(p pages) http.HandlerFunc {
@@ -136,7 +156,7 @@ func (h handlers) detailPage(p pages) http.HandlerFunc {
 			h.pageFail(w, r, p, err)
 			return
 		}
-		view := detailView{pageFrame: h.frame(r, l.Code), Link: l, URL: h.BaseURL + "/" + l.Code, Status: h.status(l)}
+		view := detailView{pageFrame: h.frame(r, l.Code, tabOf(l.Kind).name), Link: l, URL: h.BaseURL + "/" + l.Code, Status: h.status(l)}
 		for _, f := range files {
 			fv := fileView{File: f}
 			if f.ThumbKey != "" {
