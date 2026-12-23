@@ -189,6 +189,7 @@ func adminGuard(router chi.Router, cfg config.Config, redisClient *redis.Client,
 func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, bucket *objects.Bucket, m *metrics.Metrics, logger *slog.Logger) {
 	admin.Mount(router, admin.Deps{
 		Bundles: linkService,
+		Links:   linkService,
 		Files: links.NewFiles(links.FilesDeps{
 			Repo:        db,
 			Objects:     bucket,

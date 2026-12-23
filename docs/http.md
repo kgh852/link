@@ -55,15 +55,62 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `/admin` | Admin page |
+| GET | `/admin` | Admin page (not built yet) |
 | GET | `/api/links` | List links, with search and paging |
+| GET | `/api/links/{id}` | One link, with its files for a bundle |
 | POST | `/api/links` | Create a URL link: `{target_url, code?, expires_at?}` |
 | POST | `/api/bundles` | Create a bundle: `{title, code?, password?, expires_at?, max_downloads?}` |
 | POST | `/api/bundles/{id}/files` | Upload one file (multipart) |
 | DELETE | `/api/bundles/{id}/files/{fileID}` | Delete one file |
 | PATCH | `/api/links/{id}` | Change expiry, disabled, password or target URL |
 | DELETE | `/api/links/{id}` | Delete the link and its objects |
-| GET | `/api/links/{id}/stats?range=7d` | Aggregated clicks, see [stats.md](stats.md) |
+| GET | `/api/links/{id}/stats?range=7d` | Aggregated clicks, see [stats.md](stats.md) (not built yet) |
+
+### Link API
+
+Every link in a response has this shape. The password hash and object keys never appear.
+
+```json
+{"id": 2, "code": "trip", "url": "https://go.rlarngus.club/trip", "kind": "bundle", "title": "Trip",
+ "target_url": "", "locked": true, "expires_at": null, "max_downloads": 3, "download_count": 1,
+ "disabled": false, "created_at": "...", "updated_at": "..."}
+```
+
+`target_url` is present for URL links only.
+
+`GET /api/links?q=&kind=&before=&limit=`
+
+- Newest first. `q` matches code, title or target URL, case-insensitive, as plain text
+  (`%` and `_` are not wildcards). `kind` is `url` or `bundle`.
+- Paging by cursor: pass the previous response's `next` as `before`. `next` is `null` on the
+  last page. `limit` defaults to 50 and is capped at 100. A cursor stays correct while links
+  are added, which offset paging does not.
+- Each item adds `file_count` and `total_size` in bytes.
+- `{"links": [...], "next": "41"}`. Bad `before` or `limit`: `400`.
+
+`GET /api/links/{id}` adds `files`: `{id, name, size, content_type, thumbnail, width, height, position, created_at}`.
+
+`PATCH /api/links/{id}` is a JSON merge patch: fields left out stay, `null` clears.
+
+| Field | Links | `null` |
+|---|---|---|
+| `title` | both; required for bundles | `400` |
+| `expires_at` | both; must be in the future | No expiry |
+| `disabled` | both | `400` |
+| `password` | bundles | No password. A new password ends every unlock. |
+| `max_downloads` | bundles; at least 1 | No limit |
+| `target_url` | URL links; absolute http(s) | `400` |
+
+Unknown fields, wrong types and fields for the other kind are `400`; an empty object is
+`400`. `200` returns the link. The Redis entry for the code is deleted, so a disabled link
+stops resolving at once instead of after `LINK_CACHE_TTL`.
+
+`DELETE /api/links/{id}` deletes the row and its file rows in one transaction, drops the
+cache entry, then deletes the objects and thumbnails. An object that fails to delete is
+logged and counted as `link_dependency_errors_total{dependency="s3"}`; the link is gone
+either way. `204`.
+
+`POST /api/links` takes `{target_url, code?, expires_at?}` and returns `201` with the link.
 
 ### Bundle API
 
@@ -74,8 +121,7 @@ stops plain HTML form posts from another site). Unknown fields are `400`, bodies
 {"title": "Trip", "code": "trip", "password": "...", "expires_at": "2030-01-02T03:04:05Z", "max_downloads": 3}
 ```
 
-`201` returns `{id, code, url, title, locked, expires_at, max_downloads, created_at}`. The
-password hash is never returned.
+`201` returns the link in the shape above.
 
 `POST /api/bundles/{id}/files` takes `multipart/form-data` with the file in the `file` field.
 Other fields are skipped. The part is streamed to object storage as it arrives; nothing is

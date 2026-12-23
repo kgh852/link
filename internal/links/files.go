@@ -177,6 +177,12 @@ func (f *Files) Delete(ctx context.Context, linkID int64, id uuid.UUID) error {
 	return nil
 }
 
+func (f *Files) RemoveObjects(ctx context.Context, files []File) {
+	for _, file := range files {
+		f.removeObjects(ctx, file)
+	}
+}
+
 func (f *Files) removeObjects(ctx context.Context, file File) {
 	f.removeObject(ctx, file.ObjectKey)
 	if file.ThumbKey != "" {

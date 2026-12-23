@@ -31,6 +31,7 @@ A bundle is a titled set of files behind one code.
 | Stream breaks or exceeds the size limit | The multipart upload is aborted; nothing is stored |
 | Object stored, database insert fails | The object is deleted; if that fails too, `link_dependency_errors_total{dependency="s3"}` rises and the key is logged |
 | File deleted, object delete fails | The row is gone and the file disappears; the object stays and is reported the same way |
+| Link deleted, object delete fails | Same: the link and its rows are gone, leftover objects are logged and counted |
 - Visitors see a gallery, can download any single file, or download everything as one zip.
 - Bundles expire after `LINK_DEFAULT_BUNDLE_EXPIRY` (default 7 days) unless the admin sets
   another date. `0` means no default expiry.

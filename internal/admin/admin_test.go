@@ -41,6 +41,7 @@ type fakeFiles struct {
 	name    string
 	body    []byte
 	deleted uuid.UUID
+	removed []links.File
 	err     error
 }
 
@@ -58,6 +59,10 @@ func (f *fakeFiles) Add(_ context.Context, linkID int64, up links.Upload) (links
 		ObjectKey: "bundles/7/x", Name: up.Name, Size: int64(len(data)), ContentType: "image/png"}, nil
 }
 
+func (f *fakeFiles) RemoveObjects(_ context.Context, files []links.File) {
+	f.removed = append(f.removed, files...)
+}
+
 func (f *fakeFiles) Delete(_ context.Context, linkID int64, id uuid.UUID) error {
 	f.linkID, f.deleted = linkID, id
 	return f.err
@@ -65,15 +70,17 @@ func (f *fakeFiles) Delete(_ context.Context, linkID int64, id uuid.UUID) error 
 
 type fixture struct {
 	bundles *fakeBundles
+	links   *fakeLinks
 	files   *fakeFiles
 	logs    *bytes.Buffer
 	router  chi.Router
 }
 
 func newFixture(maxUpload int64) *fixture {
-	f := &fixture{bundles: &fakeBundles{}, files: &fakeFiles{}, logs: &bytes.Buffer{}, router: chi.NewRouter()}
+	f := &fixture{bundles: &fakeBundles{}, links: newFakeLinks(), files: &fakeFiles{}, logs: &bytes.Buffer{}, router: chi.NewRouter()}
 	admin.Mount(f.router, admin.Deps{
 		Bundles:        f.bundles,
+		Links:          f.links,
 		Files:          f.files,
 		Logger:         slog.New(slog.NewJSONHandler(f.logs, nil)),
 		BaseURL:        "https://go.example.com",
