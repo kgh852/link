@@ -35,14 +35,20 @@ function localizeTimes(root = document) {
   }
 }
 
-function wireCopy() {
+function wireClicks() {
   document.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-copy]");
-    if (!button || !button.dataset.copy) return;
-    await navigator.clipboard.writeText(button.dataset.copy);
-    const label = button.textContent;
-    button.textContent = "복사됨";
-    setTimeout(() => { button.textContent = label; }, 1500);
+    const copy = event.target.closest("[data-copy]");
+    if (copy && copy.dataset.copy) {
+      await navigator.clipboard.writeText(copy.dataset.copy);
+      const label = copy.textContent;
+      copy.textContent = "복사됨";
+      setTimeout(() => { copy.textContent = label; }, 1500);
+    }
+    const open = event.target.closest("[data-open-dialog]");
+    if (open) document.getElementById(open.dataset.openDialog).showModal();
+    const close = event.target.closest("[data-close-dialog]");
+    if (close) close.closest("dialog").close();
+    if (event.target.closest("[data-close-transfers]")) document.getElementById("transfers").hidden = true;
   });
 }
 
@@ -54,17 +60,6 @@ async function refreshRows() {
   if (!fresh) return;
   localizeTimes(fresh);
   rows.replaceWith(fresh);
-}
-
-function showResult(form, link) {
-  const box = form.querySelector(".result");
-  const anchor = box.querySelector(".result-url");
-  anchor.href = link.url;
-  anchor.textContent = link.url;
-  box.querySelector("[data-copy]").dataset.copy = link.url;
-  const detail = box.querySelector(".result-detail");
-  if (detail) detail.href = `/admin/links/${link.id}`;
-  box.hidden = false;
 }
 
 function optionsOf(form, names) {
@@ -89,9 +84,13 @@ function wireShorten() {
     button.disabled = true;
     try {
       const link = await api("POST", "/api/links", optionsOf(form, ["target_url", "code", "expires_at"]));
-      showResult(form, link);
-      form.elements.target_url.value = "";
-      form.elements.code.value = "";
+      const result = form.querySelector(".result");
+      const anchor = result.querySelector(".result-url");
+      anchor.href = link.url;
+      anchor.textContent = link.url;
+      result.querySelector("[data-copy]").dataset.copy = link.url;
+      result.hidden = false;
+      form.reset();
       await refreshRows();
     } catch (err) {
       showError(form, err);
@@ -101,19 +100,9 @@ function wireShorten() {
   });
 }
 
-function wireDrop(zone, onFiles) {
-  const input = zone.querySelector("input[type=file]");
-  input.addEventListener("change", () => { if (input.files.length) onFiles([...input.files]); input.value = ""; });
-  zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
-  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
-  zone.addEventListener("drop", (e) => {
-    e.preventDefault();
-    zone.classList.remove("over");
-    if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]);
-  });
-}
-
-function uploadRow(list, file) {
+function transferRow(file) {
+  const panel = document.getElementById("transfers");
+  panel.hidden = false;
   const item = document.createElement("li");
   const name = document.createElement("span");
   name.className = "name";
@@ -125,7 +114,7 @@ function uploadRow(list, file) {
   state.className = "state";
   state.textContent = "대기";
   item.append(name, bar, state);
-  list.append(item);
+  panel.querySelector(".uploads").append(item);
   return item;
 }
 
@@ -154,10 +143,10 @@ function uploadOne(linkId, file, item) {
   });
 }
 
-async function uploadAll(linkId, files, list) {
+async function uploadAll(linkId, files) {
   let failed = 0;
   for (const file of files) {
-    const item = uploadRow(list, file);
+    const item = transferRow(file);
     try {
       await uploadOne(linkId, file, item);
       item.classList.add("done");
@@ -173,41 +162,76 @@ async function uploadAll(linkId, files, list) {
 }
 
 function defaultTitle(files) {
-  return files.length === 1 ? files[0].name : `${files[0].name} 외 ${files.length - 1}개`;
+  if (files.length === 0) return "새 폴더";
+  return (files.length === 1 ? files[0].name : `${files[0].name} 외 ${files.length - 1}개`).slice(0, 200);
 }
 
-function wireShare() {
-  const form = document.getElementById("dropzone");
-  if (!form) return;
-  form.addEventListener("submit", (event) => event.preventDefault());
-  const list = form.querySelector(".uploads");
-  wireDrop(form.querySelector(".drop"), async (files) => {
-    showError(form, null);
-    form.querySelector(".result").hidden = true;
-    list.replaceChildren();
+async function createFolder(files, options = {}) {
+  const link = await api("POST", "/api/bundles", { ...options, title: options.title || defaultTitle(files) });
+  await uploadAll(link.id, files);
+  return link;
+}
+
+function wireDropArea(area, onFiles) {
+  let depth = 0;
+  area.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; area.classList.add("over"); });
+  area.addEventListener("dragover", (e) => e.preventDefault());
+  area.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (depth === 0) area.classList.remove("over"); });
+  area.addEventListener("drop", (e) => {
+    e.preventDefault();
+    depth = 0;
+    area.classList.remove("over");
+    if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]);
+  });
+}
+
+function wirePicker(input, onFiles) {
+  input?.addEventListener("change", () => {
+    const files = [...input.files];
+    input.value = "";
+    if (files.length) onFiles(files);
+  });
+}
+
+function wireFolders() {
+  const area = document.getElementById("drop-area");
+  if (!area) return;
+  const dropped = async (files) => {
     try {
-      const body = optionsOf(form, ["title", "password", "expires_at", "max_downloads"]);
-      body.title = body.title || defaultTitle(files).slice(0, 200);
-      const link = await api("POST", "/api/bundles", body);
-      const failed = await uploadAll(link.id, files, list);
-      showResult(form, link);
-      if (failed) showError(form, new Error(`${failed}개 파일을 올리지 못했습니다. 설정에서 다시 올릴 수 있습니다.`));
-      for (const name of ["title", "password"]) form.elements[name].value = "";
+      await createFolder(files);
       await refreshRows();
     } catch (err) {
+      alert(err.message);
+    }
+  };
+  wireDropArea(area, dropped);
+  wirePicker(document.getElementById("root-upload"), dropped);
+  document.getElementById("new-folder").addEventListener("click", () => document.getElementById("folder-dialog").showModal());
+  const form = document.getElementById("dropzone");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showError(form, null);
+    const button = form.querySelector("button.primary");
+    button.disabled = true;
+    try {
+      const link = await createFolder([...form.elements.files.files], optionsOf(form, ["title", "password", "expires_at", "max_downloads"]));
+      location.assign(`/admin/links/${link.id}`);
+    } catch (err) {
       showError(form, err);
+      button.disabled = false;
     }
   });
 }
 
-function wireDetailUpload() {
-  const zone = document.getElementById("upload");
-  if (!zone) return;
+function wireFolderUpload() {
+  const area = document.getElementById("upload");
+  if (!area) return;
   const linkId = document.getElementById("link").dataset.linkId;
-  const list = zone.querySelector(".uploads");
-  wireDrop(zone.querySelector(".drop"), async (files) => {
-    if (await uploadAll(linkId, files, list) === 0) location.reload();
-  });
+  const upload = async (files) => {
+    if (await uploadAll(linkId, files) === 0) location.reload();
+  };
+  wireDropArea(area, upload);
+  wirePicker(document.getElementById("folder-upload"), upload);
 }
 
 function linkPath() {
@@ -236,7 +260,10 @@ function wireEdit() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const patch = patchFrom(form);
-    if (Object.keys(patch).length === 0) return;
+    if (Object.keys(patch).length === 0) {
+      form.closest("dialog").close();
+      return;
+    }
     try {
       await api("PATCH", linkPath(), patch);
       location.reload();
@@ -249,21 +276,21 @@ function wireEdit() {
 function wireDeletes() {
   for (const button of document.querySelectorAll("[data-delete-file]")) {
     button.addEventListener("click", async () => {
-      const item = button.closest("li");
-      if (!confirm(`${item.querySelector(".name").textContent} 파일을 삭제할까요?`)) return;
+      const row = button.closest("tr");
+      if (!confirm(`${row.querySelector(".name").textContent} 파일을 삭제할까요?`)) return;
       const id = document.getElementById("link").dataset.linkId;
       try {
         await api("DELETE", `/api/bundles/${id}/files/${button.dataset.deleteFile}`);
-        item.remove();
+        row.remove();
       } catch (err) {
         alert(err.message);
       }
     });
   }
-  const remove = document.getElementById("delete-link");
-  remove?.addEventListener("click", async () => {
-    if (!confirm("이 링크와 모든 파일을 삭제합니다. 되돌릴 수 없습니다.")) return;
+  document.getElementById("delete-link")?.addEventListener("click", async () => {
     const kind = document.getElementById("link").dataset.kind;
+    const what = kind === "bundle" ? "이 폴더와 안의 모든 파일을" : "이 링크를";
+    if (!confirm(`${what} 삭제합니다. 되돌릴 수 없습니다.`)) return;
     try {
       await api("DELETE", linkPath());
       location.assign(kind === "bundle" ? "/admin/shares" : "/admin/links");
@@ -275,10 +302,10 @@ function wireDeletes() {
 
 document.addEventListener("DOMContentLoaded", () => {
   localizeTimes();
-  wireCopy();
+  wireClicks();
   wireShorten();
-  wireShare();
-  wireDetailUpload();
+  wireFolders();
+  wireFolderUpload();
   wireEdit();
   wireDeletes();
 });

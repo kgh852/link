@@ -1,37 +1,26 @@
 {{template "admin_head" .}}
-<section class="card hero">
-<h1>파일 공유</h1>
-<p class="muted">파일을 올리면 받는 사람이 열어 볼 수 있는 주소가 만들어집니다.</p>
-<form id="dropzone" class="stack">
-<label class="drop">
-<input type="file" multiple hidden>
-<span class="drop-icon" aria-hidden="true"></span>
-<strong>파일을 끌어다 놓거나 눌러서 선택</strong>
-<span class="muted">여러 개를 한 번에 올릴 수 있습니다</span>
-</label>
-<details class="options">
-<summary>공유 옵션</summary>
-<div class="grid">
-<label>제목<input name="title" maxlength="200" placeholder="비우면 첫 파일 이름"></label>
+<div class="toolbar">
+<nav class="crumbs" aria-label="경로"><span>파일</span></nav>
+<div class="actions">{{template "search" .}}<button type="button" class="btn" id="new-folder">새 폴더</button><label class="btn primary">업로드<input type="file" multiple hidden id="root-upload"></label></div>
+</div>
+<div class="drop-area" id="drop-area">
+<ul class="folders" id="rows">
+{{range .Rows}}<li><a class="folder" href="/admin/links/{{.ID}}">{{template "folder-big"}}<span class="folder-name">{{.Title}}</span><span class="folder-meta">{{.FileCount}}개 · {{bytes .TotalSize}}</span><span class="folder-tags">{{if .PasswordHash}}<span class="tag lock" data-locked>잠김</span>{{end}}{{template "status" .Status}}</span></a></li>
+{{else}}<li class="empty">폴더가 없습니다. 파일을 여기로 끌어다 놓으면 새 폴더가 만들어집니다.</li>
+{{end}}</ul>
+{{template "more" .}}
+<div class="drop-hint" aria-hidden="true">놓으면 새 폴더로 올립니다</div>
+</div>
+<dialog id="folder-dialog">
+<form id="dropzone" class="dialog-form">
+<h2>새 폴더</h2>
+<label>폴더 이름<input name="title" maxlength="200" placeholder="비우면 첫 파일 이름"></label>
 <label>비밀번호<input name="password" type="password" autocomplete="new-password" placeholder="없음"></label>
 <label>만료<input name="expires_at" type="datetime-local"></label>
 <label>최대 다운로드 횟수<input name="max_downloads" type="number" min="1" placeholder="제한 없음"></label>
-</div>
-</details>
-<ul class="uploads"></ul>
+<label>파일<input name="files" type="file" multiple></label>
 <p class="error" role="alert" hidden></p>
-<div class="result" hidden><a class="result-url" target="_blank" rel="noopener"></a><button type="button" class="btn small" data-copy="">복사</button><a class="btn ghost small result-detail">설정</a></div>
+<div class="dialog-actions"><button type="button" class="btn" data-close-dialog>취소</button><button class="btn primary">만들기</button></div>
 </form>
-</section>
-<section>
-<div class="section-head"><h2>내 공유</h2>{{template "search" .}}</div>
-<ul class="rows" id="rows">
-{{range .Rows}}<li class="row">
-<div class="row-main"><a class="row-title" href="/admin/links/{{.ID}}">{{.Title}}</a><span class="row-sub">/{{.Code}}{{if .PasswordHash}} <span class="lock" data-locked title="비밀번호">잠김</span>{{end}}</span></div>
-<div class="row-meta"><span class="muted">{{.FileCount}}개 · {{bytes .TotalSize}}</span><span class="muted">↓ {{.DownloadCount}}{{with .MaxDownloads}} / {{.}}{{end}}</span>{{template "status" .Status}}<button type="button" class="btn small" data-copy="{{.URL}}">복사</button></div>
-</li>
-{{else}}<li class="empty">아직 공유한 파일이 없습니다.</li>
-{{end}}</ul>
-{{template "more" .}}
-</section>
+</dialog>
 {{template "admin_foot"}}

@@ -1,32 +1,28 @@
 {{template "admin_head" .}}
-<section class="card hero">
-<h1>링크 줄이기</h1>
-<p class="muted">긴 주소를 붙여넣으면 짧은 주소를 만들어 드립니다.</p>
-<form id="shorten" class="stack">
-<div class="input-row">
-<input name="target_url" type="url" placeholder="https://" required autocomplete="off" aria-label="대상 주소">
+<div class="toolbar">
+<nav class="crumbs" aria-label="경로"><span>링크</span></nav>
+<div class="actions">{{template "search" .}}</div>
+</div>
+<form id="shorten" class="shorten">
+<input name="target_url" type="url" placeholder="줄일 주소를 붙여넣으세요 (https://...)" required autocomplete="off" aria-label="대상 주소">
+<input name="code" class="code-input" placeholder="코드 (선택)" pattern="[A-Za-z0-9_\-]+" aria-label="코드">
+<input name="expires_at" type="datetime-local" aria-label="만료" title="만료 (선택)">
 <button class="btn primary">줄이기</button>
-</div>
-<details class="options">
-<summary>옵션</summary>
-<div class="grid">
-<label>코드<input name="code" placeholder="비우면 자동" pattern="[A-Za-z0-9_\-]+"></label>
-<label>만료<input name="expires_at" type="datetime-local"></label>
-</div>
-</details>
 <p class="error" role="alert" hidden></p>
-<div class="result" hidden><a class="result-url" target="_blank" rel="noopener"></a><button type="button" class="btn small" data-copy="">복사</button></div>
+<p class="result" hidden><span>만들었습니다:</span> <a class="result-url" target="_blank" rel="noopener"></a> <button type="button" class="link-button" data-copy="">복사</button></p>
 </form>
-</section>
-<section>
-<div class="section-head"><h2>내 링크</h2>{{template "search" .}}</div>
-<ul class="rows" id="rows">
-{{range .Rows}}<li class="row">
-<div class="row-main"><a class="row-title" href="/admin/links/{{.ID}}">/{{.Code}}</a><span class="row-sub">{{.TargetURL}}</span></div>
-<div class="row-meta">{{template "status" .Status}}<time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.CreatedAt.UTC.Format "2006-01-02"}}</time><button type="button" class="btn small" data-copy="{{.URL}}">복사</button></div>
-</li>
-{{else}}<li class="empty">아직 만든 링크가 없습니다.</li>
-{{end}}</ul>
+<table class="list">
+<thead><tr><th>짧은 주소</th><th>원래 주소</th><th>상태</th><th>만든 날</th><th></th></tr></thead>
+<tbody id="rows">
+{{range .Rows}}<tr>
+<td><a href="/admin/links/{{.ID}}">{{template "icon-link"}}/{{.Code}}</a></td>
+<td class="cell-muted cell-clip">{{.TargetURL}}</td>
+<td>{{if eq .Status.Class "on"}}<span class="cell-muted">사용 중</span>{{else}}{{template "status" .Status}}{{end}}</td>
+<td class="cell-muted"><time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.CreatedAt.UTC.Format "2006-01-02"}}</time></td>
+<td class="cell-actions"><button type="button" class="link-button" data-copy="{{.URL}}">복사</button></td>
+</tr>
+{{else}}<tr><td colspan="5" class="empty">링크가 없습니다. 위에 주소를 붙여넣어 보세요.</td></tr>
+{{end}}</tbody>
+</table>
 {{template "more" .}}
-</section>
 {{template "admin_foot"}}

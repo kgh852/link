@@ -1,11 +1,10 @@
 {{template "head" .Link.Title}}
-<section class="card">
-<h1>{{.Link.Title}}</h1>
-<p class="muted">파일 {{len .Files}}개{{with .Link.ExpiresAt}} · <time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "2006-01-02 15:04"}} UTC</time>까지{{end}}{{with .DownloadsLeft}} · 다운로드 {{.}}회 남음{{end}}</p>
-{{if .Files}}<p><a class="btn primary" href="/{{.Link.Code}}/zip">전체 다운로드 (zip)</a></p>{{end}}
-</section>
-{{if .Files}}<ul class="file-grid">
-{{range .Files}}<li><a href="/{{$.Link.Code}}/f/{{.ID}}" download>{{if .ThumbKey}}<img src="/{{$.Link.Code}}/t/{{.ID}}" width="{{.Width}}" height="{{.Height}}" loading="lazy" alt="{{.Name}}">{{else}}<span class="file-icon" aria-hidden="true"></span>{{end}}<span class="name">{{.Name}}</span><span class="size muted">{{bytes .Size}}</span></a></li>
+<div class="page-head">
+<div><h1>{{.Link.Title}}</h1><p>파일 {{len .Files}}개{{with .Link.ExpiresAt}} · {{.UTC.Format "2006-01-02 15:04"}} UTC까지{{end}}{{with .DownloadsLeft}} · 다운로드 {{.}}회 남음{{end}}</p></div>
+{{if .Files}}<a class="btn primary" href="/{{.Link.Code}}/zip">전체 다운로드 (zip)</a>{{end}}
+</div>
+{{if .Files}}<ul class="gallery">
+{{range .Files}}<li><a href="/{{$.Link.Code}}/f/{{.ID}}" download>{{if .ThumbKey}}<img src="/{{$.Link.Code}}/t/{{.ID}}" width="{{.Width}}" height="{{.Height}}" loading="lazy" alt="{{.Name}}">{{else}}<span class="thumb-file">{{template "file-small"}}</span>{{end}}<span class="name">{{.Name}}</span><span class="size">{{bytes .Size}}</span></a></li>
 {{end}}</ul>
 {{else}}<p class="empty">아직 올라온 파일이 없습니다.</p>
 {{end}}

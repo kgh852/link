@@ -1,12 +1,11 @@
 {{template "head" "비밀번호가 필요합니다"}}
-<section class="card center">
-<span class="lock-icon" aria-hidden="true"></span>
+<div class="panel">
 <h1>비밀번호가 필요합니다</h1>
-<p class="muted">보낸 사람에게 받은 비밀번호를 입력해 주세요.</p>
-<form class="stack" method="post" action="/{{.Code}}/unlock">
+<p>보낸 사람에게 받은 비밀번호를 입력해 주세요.</p>
+<form method="post" action="/{{.Code}}/unlock">
 <input id="password" name="password" type="password" autocomplete="current-password" required autofocus aria-label="비밀번호" placeholder="비밀번호">
 {{if .Wrong}}<p class="error" role="alert">비밀번호가 맞지 않습니다.</p>{{end}}
 <button class="btn primary" type="submit">열기</button>
 </form>
-</section>
+</div>
 {{template "foot"}}
