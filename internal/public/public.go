@@ -2,7 +2,6 @@ package public
 
 import (
 	"context"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -50,15 +49,15 @@ type handlers struct {
 }
 
 func Mount(r chi.Router, deps Deps) {
+	assets := web.MustStaticAssets()
 	h := handlers{
 		Deps:    deps,
-		pages:   newPages(),
+		pages:   newPages(assets),
 		cookies: unlockCookies{secret: deps.UnlockSecret, now: deps.Now},
 	}
-	static, _ := fs.Sub(web.FS, "static")
 	r.Get("/", h.home)
 	r.Get("/robots.txt", h.robots)
-	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServerFS(static)))
+	r.Handle("/static/*", assets.Handler())
 	pages, thumbs, unlock := h.limit(pageRule(deps.PageRate)), h.limit(thumbnailRule(deps.PageRate)), h.limit(unlockRule)
 	r.With(pages).Get("/{code}", h.open)
 	r.With(unlock).Post("/{code}/unlock", h.unlock)

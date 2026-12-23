@@ -67,5 +67,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
   caller's context. A hook that refuses calls must let those through (docs/adr/0014).
 - Time local HTTP against 127.0.0.1, not localhost: Windows clients try ::1 first and each
   request lost about 2 s against compose, which listens on IPv4 only.
+- Cloudflare caches /static/*.css and .js at the edge even without Cache-Control from the app.
+  Link static files through the `asset` template function so each release changes the URL (docs/adr/0015).
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

@@ -64,7 +64,7 @@ func TestLinksTab(t *testing.T) {
 		`id="shorten"`, `name="target_url"`, `href="/admin/links" aria-current="page"`, `href="/admin/shares">`,
 		"https://example.com/&lt;b&gt;", `href="/admin/links/3"`, "만료", "비활성",
 		`href="/admin/links?before=2&amp;q=a%26b"`, `value="a&amp;b"`,
-		`<meta name="csrf-token" content="csrf-123">`, `data-copy="https://go.example.com/old"`, `<script src="/static/admin.js" defer></script>`,
+		`<meta name="csrf-token" content="csrf-123">`, `data-copy="https://go.example.com/old"`, `<script src="/static/admin.js?v=`, `<link rel="stylesheet" href="/static/site.css?v=`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
