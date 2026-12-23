@@ -137,6 +137,7 @@ everything else at `info`. Secrets and client IPs are never logged.
 | Alerts | `PrometheusRule`, routed by Alertmanager to Discord |
 | Logs | Not collected. Read with `kubectl logs` while the pod exists. |
 | Grafana, link stats | PostgreSQL data source with a read-only role on `clicks` and `links` |
+| Authentik | OAuth2/OpenID provider `link`, confidential, redirect URI `https://go.rlarngus.club/auth/callback`, RS256 signing key, scopes `openid profile`, "Include claims in id_token" on (the app reads `groups` and `preferred_username` from the ID token only). Admin users in `LINK_ADMIN_GROUP`. |
 | Client IP | Traefik's Service needs `externalTrafficPolicy: Local`; with `Cluster` the node rewrites the source and every visitor shares one IP and one rate limit. `LINK_TRUSTED_PROXIES` must cover the Traefik pods and any proxy in front of Traefik. |
 
 Starting alerts:

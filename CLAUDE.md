@@ -61,5 +61,7 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
   `-volume.max=100 -master.volumeSizeLimitMB=64` and never create a bucket per test.
 - curl in Git Bash on Windows sends non-ASCII arguments in CP949, so Korean file names
   arrive broken. Test them from Go or Python, which send UTF-8.
+- go-oidc v3.22 keeps the JWKS fetch context with `context.WithoutCancel`, so discovery can run
+  on a request context. Older guides that say to use `context.Background()` predate that.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.
