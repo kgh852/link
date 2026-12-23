@@ -138,7 +138,9 @@ everything else at `info`. Secrets and client IPs are never logged.
 | Logs | Not collected. Read with `kubectl logs` while the pod exists. |
 | Grafana, link stats | PostgreSQL data source with a read-only role on `clicks` and `links` |
 | Authentik | OAuth2/OpenID provider `link`, confidential, redirect URI `https://go.rlarngus.club/auth/callback`, RS256 signing key, scopes `openid profile`, "Include claims in id_token" on (the app reads `groups` and `preferred_username` from the ID token only). Admin users in `LINK_ADMIN_GROUP`. |
-| Client IP | Traefik's Service needs `externalTrafficPolicy: Local`; with `Cluster` the node rewrites the source and every visitor shares one IP and one rate limit. `LINK_TRUSTED_PROXIES` must cover the Traefik pods and any proxy in front of Traefik. |
+| Ingress | Istio Gateway with an `HTTPRoute` for `go.rlarngus.club` to Service port `8080` |
+| Client IP | The Gateway Service needs `externalTrafficPolicy: Local` (set through the Gateway's `infrastructure`). With `Cluster` the request passes the k3s svclb pod, whose pod-CIDR address is trusted, so the app sees Cloudflare's edge or a forged `X-Forwarded-For` as the client. `LINK_TRUSTED_PROXIES` holds the pod CIDR and Cloudflare's ranges, read right to left, so a visitor's own `X-Forwarded-For` entries are never used. Allowing 80/443 on the origin only from Cloudflare closes direct access as well. |
+| Upload size | Cloudflare's Free plan rejects request bodies over 100 MB with `413` before they reach the app. While the host is proxied, `LINK_MAX_FILE_SIZE` must stay below that; downloads are not affected because they redirect to storage. |
 
 Starting alerts:
 

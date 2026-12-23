@@ -59,10 +59,16 @@ is `http://localhost`.
 
 ## Where values come from in lab
 
+Secrets come from Vault into one Secret read with `envFrom`; the Vault paths are defined in
+the lab repo, not here.
+
 | Variable | Source |
 |---|---|
-| `LINK_DATABASE_URL` | CNPG role and database `link`, password from Vault `database/link` |
-| `LINK_REDIS_URL` | Vault `database/redis`, DB 1 |
-| `LINK_S3_*` | OCI bucket `link` and a Customer Secret Key, Vault `apps/link` |
-| `LINK_OIDC_*` | Authentik provider `link`, secret in Vault `sso/link` |
-| `LINK_SESSION_SECRET` | Vault `apps/link` |
+| `LINK_DATABASE_URL` | CNPG role and database `link` |
+| `LINK_REDIS_URL` | Shared Redis, its own DB number |
+| `LINK_S3_*` | OCI bucket `link` and a Customer Secret Key |
+| `LINK_OIDC_*` | Authentik provider `link` |
+| `LINK_SESSION_SECRET` | Generated once, 32+ random bytes |
+| `LINK_TRUSTED_PROXIES` | Pod CIDR `10.42.0.0/16` plus Cloudflare's ranges (cloudflare.com/ips) |
+| `LINK_COUNTRY_HEADER` | `CF-IPCountry` |
+| `LINK_MAX_FILE_SIZE` | Below Cloudflare's request body limit while the host is proxied (see run.md) |
