@@ -43,9 +43,9 @@ claim holds `LINK_ADMIN_GROUP`, so having one means being an admin.
 
 | Case | Result |
 |---|---|
-| No session cookie, unknown or expired session | `401` `{"error":"login required"}` |
+| No session cookie, unknown or expired session | API: `401` `{"error":"login required"}`. Pages: `303` to `/auth/login?next=<page>`, back to the same page after login |
 | `POST`, `PATCH`, `DELETE` without the session's `X-CSRF-Token` | `403` |
-| Redis unreachable | `503`; the session is not treated as gone |
+| Redis unreachable | `503`; the session is not treated as gone, so pages do not loop through login |
 
 `GET /api/session` returns `{username, csrf_token}` for the admin page to send back in
 `X-CSRF-Token`. The token differs from the session ID, which stays in an `HttpOnly` cookie.
@@ -55,7 +55,10 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 
 | Method | Path | Result |
 |---|---|---|
-| GET | `/admin` | Admin page (not built yet) |
+| GET | `/admin?q=&kind=&before=` | Link list: search, kind filter, status, downloads, copy button, next page |
+| GET | `/admin/new` | Forms for a new bundle and a new URL link |
+| GET | `/admin/links/{id}` | Settings, file list with thumbnails, upload with progress, file and link delete |
+| GET | `/admin/links/{id}/files/{fileID}/thumbnail` | `302` to a presigned thumbnail URL, `no-store` |
 | GET | `/api/links` | List links, with search and paging |
 | GET | `/api/links/{id}` | One link, with its files for a bundle |
 | POST | `/api/links` | Create a URL link: `{target_url, code?, expires_at?}` |
@@ -65,6 +68,15 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 | PATCH | `/api/links/{id}` | Change expiry, disabled, password or target URL |
 | DELETE | `/api/links/{id}` | Delete the link and its objects |
 | GET | `/api/links/{id}/stats?range=7d` | Aggregated clicks, see [stats.md](stats.md) (not built yet) |
+
+### Admin pages
+
+Server-rendered with `html/template`; `/static/admin.js` (no build step, no framework) turns
+the forms into calls to the JSON API below. The CSRF token is in
+`<meta name="csrf-token">`, so the page needs no extra request. Pages are `no-store`.
+Times are rendered in UTC and shown in the browser's time zone by the script. Uploads go one
+file at a time through `XMLHttpRequest` for upload progress, which `fetch` does not report.
+See [ADR 0012](adr/0012-server-rendered-admin.md).
 
 ### Link API
 

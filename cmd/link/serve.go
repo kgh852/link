@@ -66,12 +66,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	linkService := newLinkService(cfg, db, redisClient, m, logger)
 	bucket := objects.New(s3Client(cfg, cfg.S3.Endpoint), cfg.S3.Bucket,
 		objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
+	presigner := objects.NewPresigner(s3Client(cfg, cfg.S3.PublicEndpoint), cfg.S3.Bucket, cfg.PresignTTL)
 	publicDeps := public.Deps{
 		Links: linkService,
 		Sharing: links.NewSharing(links.SharingDeps{
 			Links:     linkService,
 			Repo:      db,
-			Presigner: objects.NewPresigner(s3Client(cfg, cfg.S3.PublicEndpoint), cfg.S3.Bucket, cfg.PresignTTL),
+			Presigner: presigner,
 			Objects:   bucket,
 			Now:       time.Now,
 		}),
@@ -84,10 +85,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		ClientIP:     clientip.New(cfg.TrustedProxies).From,
 		PageRate:     public.Rate{Count: cfg.RateLimit.Count, Per: cfg.RateLimit.Per},
 	}
-	guard := adminGuard(router, cfg, redisClient, public.PageLimit(publicDeps), m, logger)
+	guard := adminGuards(router, cfg, redisClient, public.PageLimit(publicDeps), m, logger)
+	adminDeps := adminDeps(cfg, db, linkService, bucket, presigner, m, logger)
 	router.Group(func(r chi.Router) {
-		r.Use(guard)
-		mountAdmin(r, cfg, db, linkService, bucket, m, logger)
+		r.Use(guard.api)
+		admin.Mount(r, adminDeps)
+	})
+	router.Group(func(r chi.Router) {
+		r.Use(guard.page)
+		admin.MountPages(r, adminDeps)
 	})
 	public.Mount(router, publicDeps)
 
@@ -161,11 +167,16 @@ func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Clien
 	})
 }
 
-func adminGuard(router chi.Router, cfg config.Config, redisClient *redis.Client, limit func(http.Handler) http.Handler, m *metrics.Metrics, logger *slog.Logger) func(http.Handler) http.Handler {
+type guards struct {
+	api  func(http.Handler) http.Handler
+	page func(http.Handler) http.Handler
+}
+
+func adminGuards(router chi.Router, cfg config.Config, redisClient *redis.Client, limit func(http.Handler) http.Handler, m *metrics.Metrics, logger *slog.Logger) guards {
 	if cfg.DevAdminBypass {
 		logger.Warn("admin API is open without login because LINK_DEV_ADMIN_BYPASS is set")
 		router.With(auth.DevBypass).Get("/api/session", auth.SessionInfo)
-		return auth.DevBypass
+		return guards{api: auth.DevBypass, page: auth.DevBypass}
 	}
 	a := auth.New(auth.Deps{
 		Provider: auth.NewOIDC(auth.OIDCConfig{
@@ -183,11 +194,11 @@ func adminGuard(router chi.Router, cfg config.Config, redisClient *redis.Client,
 		r.Use(limit)
 		a.Mount(r)
 	})
-	return a.RequireAdmin
+	return guards{api: a.RequireAdmin, page: a.RequireAdminPage}
 }
 
-func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, bucket *objects.Bucket, m *metrics.Metrics, logger *slog.Logger) {
-	admin.Mount(router, admin.Deps{
+func adminDeps(cfg config.Config, db *store.Store, linkService *links.Service, bucket *objects.Bucket, presigner admin.Presigner, m *metrics.Metrics, logger *slog.Logger) admin.Deps {
+	return admin.Deps{
 		Bundles: linkService,
 		Links:   linkService,
 		Files: links.NewFiles(links.FilesDeps{
@@ -205,7 +216,13 @@ func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkServi
 		Logger:         logger,
 		BaseURL:        cfg.BaseURL,
 		MaxUploadBytes: cfg.Upload.MaxFileSize + multipartOverhead,
-	})
+		Presigner:      presigner,
+		Now:            time.Now,
+		Session: func(ctx context.Context) (string, string) {
+			s := auth.SessionFrom(ctx)
+			return s.Username, s.CSRF
+		},
+	}
 }
 
 func s3Client(cfg config.Config, endpoint string) *s3.Client {

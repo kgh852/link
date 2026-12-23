@@ -1,0 +1,24 @@
+{{template "admin_head" .}}
+<p><a href="/admin">← 목록</a></p>
+<h1>새 링크</h1>
+<div class="columns">
+<form id="create-bundle" class="settings">
+<h2>파일 번들</h2>
+<label>제목 <input name="title" required maxlength="200"></label>
+<label>코드 <input name="code" placeholder="비우면 자동" pattern="[A-Za-z0-9_-]+"></label>
+<label>비밀번호 <input name="password" type="password" autocomplete="new-password" placeholder="없음"></label>
+<label>만료 <input name="expires_at" type="datetime-local"></label>
+<label>최대 다운로드 횟수 <input name="max_downloads" type="number" min="1" placeholder="제한 없음"></label>
+<button>만들기</button>
+<p class="error" role="alert" hidden></p>
+</form>
+<form id="create-url" class="settings">
+<h2>URL 단축</h2>
+<label>대상 주소 <input name="target_url" type="url" required placeholder="https://"></label>
+<label>코드 <input name="code" placeholder="비우면 자동" pattern="[A-Za-z0-9_-]+"></label>
+<label>만료 <input name="expires_at" type="datetime-local"></label>
+<button>만들기</button>
+<p class="error" role="alert" hidden></p>
+</form>
+</div>
+{{template "admin_foot"}}

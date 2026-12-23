@@ -18,7 +18,7 @@ type pages struct {
 }
 
 func newPages() pages {
-	funcs := template.FuncMap{"bytes": humanBytes}
+	funcs := template.FuncMap{"bytes": web.HumanBytes}
 	return pages{tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(web.FS, "templates/*.html"))}
 }
 
@@ -71,19 +71,4 @@ func (p pages) render(w http.ResponseWriter, status int, name string, data any) 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w)
-}
-
-func humanBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	value, suffix := float64(n)/unit, "KiB"
-	for _, next := range []string{"MiB", "GiB"} {
-		if value < unit {
-			break
-		}
-		value, suffix = value/unit, next
-	}
-	return fmt.Sprintf("%.1f %s", value, suffix)
 }

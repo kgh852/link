@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -35,6 +36,13 @@ type Deps struct {
 	Logger         *slog.Logger
 	BaseURL        string
 	MaxUploadBytes int64
+	Presigner      Presigner
+	Now            func() time.Time
+	Session        func(ctx context.Context) (user, csrf string)
+}
+
+type Presigner interface {
+	PresignView(ctx context.Context, key string) (string, error)
 }
 
 type handlers struct {
