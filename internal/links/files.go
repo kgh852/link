@@ -60,6 +60,7 @@ type FilesDeps struct {
 	MaxFiles       int
 	MaxFileSize    int64
 	OnStorageError func(error)
+	OnStored       func(bytes int64)
 	MakeThumbnail  func(src []byte) (thumbs.Thumbnail, error)
 }
 
@@ -98,6 +99,7 @@ func (f *Files) Add(ctx context.Context, linkID int64, up Upload) (File, error) 
 		f.removeObjects(ctx, file)
 		return File{}, fmt.Errorf("record file: %w", err)
 	}
+	f.deps.OnStored(created.Size)
 	return created, nil
 }
 

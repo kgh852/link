@@ -91,3 +91,14 @@ func TestRateLimitedCountedByScope(t *testing.T) {
 		t.Errorf("refusal not counted:\n%s", scrape(t, m))
 	}
 }
+
+func TestUploadBytesAddUp(t *testing.T) {
+	m := metrics.New("test")
+
+	m.UploadBytes(1000)
+	m.UploadBytes(24)
+
+	if !strings.Contains(scrape(t, m), "link_upload_bytes_total 1024") {
+		t.Errorf("upload bytes not summed:\n%s", scrape(t, m))
+	}
+}

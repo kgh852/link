@@ -83,7 +83,7 @@ func TestBundleUploadStoresObjectAndRow(t *testing.T) {
 	env := validEnv(db.URL, "")
 	env["LINK_S3_ENDPOINT"], env["LINK_S3_BUCKET"], env["LINK_DEV_ADMIN_BYPASS"] = parts.url, bucket, "true"
 	env["LINK_UPLOAD_PART_SIZE"] = "5MiB"
-	addr, _ := startApp(t, env)
+	addr, metricsAddr := startApp(t, env)
 	base := "http://" + addr + "/api/bundles"
 
 	status, created := post(t, base, "application/json", bytes.NewBufferString(`{"title":"Trip"}`))
@@ -96,6 +96,10 @@ func TestBundleUploadStoresObjectAndRow(t *testing.T) {
 	status, file := post(t, fmt.Sprintf("%s/%d/files", base, id), contentType, body)
 	if status != http.StatusCreated || file["content_type"] != "image/png" || file["size"] != float64(len(png)) {
 		t.Fatalf("upload: %d %v", status, file)
+	}
+	_, scraped := get(t.Context(), "http://"+metricsAddr+"/metrics")
+	if want := fmt.Sprintf("link_upload_bytes_total %g", float64(len(png))); !strings.Contains(scraped, want) {
+		t.Errorf("want %q in\n%s", want, grepLines(scraped, "link_upload_bytes_total"))
 	}
 
 	if sizes := parts.sizes(); len(sizes) != 3 || sizes[0] != 5<<20 {
@@ -369,4 +373,14 @@ func TestAdminManagesLinksEndToEnd(t *testing.T) {
 	if len(left.Contents) != 0 {
 		t.Errorf("%d objects left under %s", len(left.Contents), prefix)
 	}
+}
+
+func grepLines(text, substr string) string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, substr) {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
 }
