@@ -71,4 +71,4 @@ the lab repo, not here.
 | `LINK_SESSION_SECRET` | Generated once, 32+ random bytes |
 | `LINK_TRUSTED_PROXIES` | Pod CIDR `10.42.0.0/16` plus Cloudflare's ranges (cloudflare.com/ips) |
 | `LINK_COUNTRY_HEADER` | `CF-IPCountry` |
-| `LINK_MAX_FILE_SIZE` | Below Cloudflare's request body limit while the host is proxied (see run.md) |
+| `LINK_MAX_FILE_SIZE` | `90MiB` (94.4 MB), under Cloudflare's 100 MB body limit, see [ADR 0013](adr/0013-upload-limit-under-cloudflare.md) |
