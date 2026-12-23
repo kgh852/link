@@ -1,0 +1,37 @@
+{{template "admin_head" .}}
+<section class="card hero">
+<h1>파일 공유</h1>
+<p class="muted">파일을 올리면 받는 사람이 열어 볼 수 있는 주소가 만들어집니다.</p>
+<form id="dropzone" class="stack">
+<label class="drop">
+<input type="file" multiple hidden>
+<span class="drop-icon" aria-hidden="true"></span>
+<strong>파일을 끌어다 놓거나 눌러서 선택</strong>
+<span class="muted">여러 개를 한 번에 올릴 수 있습니다</span>
+</label>
+<details class="options">
+<summary>공유 옵션</summary>
+<div class="grid">
+<label>제목<input name="title" maxlength="200" placeholder="비우면 첫 파일 이름"></label>
+<label>비밀번호<input name="password" type="password" autocomplete="new-password" placeholder="없음"></label>
+<label>만료<input name="expires_at" type="datetime-local"></label>
+<label>최대 다운로드 횟수<input name="max_downloads" type="number" min="1" placeholder="제한 없음"></label>
+</div>
+</details>
+<ul class="uploads"></ul>
+<p class="error" role="alert" hidden></p>
+<div class="result" hidden><a class="result-url" target="_blank" rel="noopener"></a><button type="button" class="btn small" data-copy="">복사</button><a class="btn ghost small result-detail">설정</a></div>
+</form>
+</section>
+<section>
+<div class="section-head"><h2>내 공유</h2>{{template "search" .}}</div>
+<ul class="rows" id="rows">
+{{range .Rows}}<li class="row">
+<div class="row-main"><a class="row-title" href="/admin/links/{{.ID}}">{{.Title}}</a><span class="row-sub">/{{.Code}}{{if .PasswordHash}} <span class="lock" data-locked title="비밀번호">잠김</span>{{end}}</span></div>
+<div class="row-meta"><span class="muted">{{.FileCount}}개 · {{bytes .TotalSize}}</span><span class="muted">↓ {{.DownloadCount}}{{with .MaxDownloads}} / {{.}}{{end}}</span>{{template "status" .Status}}<button type="button" class="btn small" data-copy="{{.URL}}">복사</button></div>
+</li>
+{{else}}<li class="empty">아직 공유한 파일이 없습니다.</li>
+{{end}}</ul>
+{{template "more" .}}
+</section>
+{{template "admin_foot"}}
