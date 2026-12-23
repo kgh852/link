@@ -38,7 +38,9 @@ production values; anything relaxed for local use must be opt-in and refused out
 ## Git
 
 - `feat|fix|chore: summary`, no scope, `!` for breaking.
-- Author kgh852 <162582453+kgh852@users.noreply.github.com>. No Co-Authored-By trailers.
+- Author kgh852 <162582453+kgh852@users.noreply.github.com>. Commits made with Claude end with
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. This overrides the parent
+  dev/CLAUDE.md rule for this repo only.
 - One topic per PR. Body: Problem / Cause / Fix / Verification.
 - Release: push tag vX.Y.Z on main. lab Image Updater follows the semver image tag.
 
