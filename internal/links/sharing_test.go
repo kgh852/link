@@ -101,6 +101,11 @@ type sharingFixture struct {
 	presigner *fakePresigner
 	objects   fakeObjectReader
 	sharing   *links.Sharing
+	links     fakeResolver
+}
+
+func (f *sharingFixture) link(code string) links.Link {
+	return f.links[code]
 }
 
 func newSharingFixture() *sharingFixture {
@@ -114,16 +119,17 @@ func newSharingFixture() *sharingFixture {
 		presigner: &fakePresigner{},
 		objects:   fakeObjectReader{"bundles/1/photo": "jpeg bytes"},
 	}
+	f.links = fakeResolver{
+		"trip":   {ID: 1, Code: "trip", Kind: links.KindBundle, Title: "Trip"},
+		"blog":   {ID: 2, Code: "blog", Kind: links.KindURL, TargetURL: "https://example.com"},
+		"old":    {ID: 3, Code: "old", Kind: links.KindBundle, ExpiresAt: &past},
+		"secret": {ID: 4, Code: "secret", Kind: links.KindBundle, PasswordHash: lockHash},
+		"used":   {ID: 5, Code: "used", Kind: links.KindBundle, MaxDownloads: &limitOne, DownloadCount: 1},
+		"off":    {ID: 6, Code: "off", Kind: links.KindBundle, Disabled: true},
+		"empty":  {ID: 7, Code: "empty", Kind: links.KindBundle},
+	}
 	f.sharing = links.NewSharing(links.SharingDeps{
-		Links: fakeResolver{
-			"trip":   {ID: 1, Code: "trip", Kind: links.KindBundle, Title: "Trip"},
-			"blog":   {ID: 2, Code: "blog", Kind: links.KindURL, TargetURL: "https://example.com"},
-			"old":    {ID: 3, Code: "old", Kind: links.KindBundle, ExpiresAt: &past},
-			"secret": {ID: 4, Code: "secret", Kind: links.KindBundle, PasswordHash: lockHash},
-			"used":   {ID: 5, Code: "used", Kind: links.KindBundle, MaxDownloads: &limitOne, DownloadCount: 1},
-			"off":    {ID: 6, Code: "off", Kind: links.KindBundle, Disabled: true},
-			"empty":  {ID: 7, Code: "empty", Kind: links.KindBundle},
-		},
+		Links:     f.links,
 		Repo:      f.repo,
 		Presigner: f.presigner,
 		Objects:   f.objects,
@@ -135,7 +141,7 @@ func newSharingFixture() *sharingFixture {
 func TestOpenBundle(t *testing.T) {
 	f := newSharingFixture()
 
-	g, err := f.sharing.Open(t.Context(), "trip", false)
+	g, err := f.sharing.Open(t.Context(), f.link("trip"), false)
 
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +161,7 @@ func TestOpenRejections(t *testing.T) {
 	}
 	for code, want := range cases {
 		f := newSharingFixture()
-		if _, err := f.sharing.Open(t.Context(), code, false); !errors.Is(err, want) {
+		if _, err := f.sharing.Open(t.Context(), f.link(code), false); !errors.Is(err, want) {
 			t.Errorf("%s: err = %v, want %v", code, err, want)
 		}
 	}
@@ -163,14 +169,14 @@ func TestOpenRejections(t *testing.T) {
 
 func TestOpenLockedBundleOnceUnlocked(t *testing.T) {
 	f := newSharingFixture()
-	if _, err := f.sharing.Open(t.Context(), "secret", true); err != nil {
+	if _, err := f.sharing.Open(t.Context(), f.link("secret"), true); err != nil {
 		t.Error(err)
 	}
 }
 
 func TestOpenShowsBundleWhoseDownloadsAreUsedUp(t *testing.T) {
 	f := newSharingFixture()
-	if _, err := f.sharing.Open(t.Context(), "used", false); err != nil {
+	if _, err := f.sharing.Open(t.Context(), f.link("used"), false); err != nil {
 		t.Errorf("gallery hidden after the last download: %v", err)
 	}
 }
@@ -178,7 +184,7 @@ func TestOpenShowsBundleWhoseDownloadsAreUsedUp(t *testing.T) {
 func TestDownloadCountsThenPresigns(t *testing.T) {
 	f := newSharingFixture()
 
-	url, err := f.sharing.Download(t.Context(), "trip", photoID, false)
+	url, err := f.sharing.Download(t.Context(), f.link("trip"), photoID, false)
 
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +212,7 @@ func TestDownloadRejectionsCountNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		f := newSharingFixture()
-		_, err := f.sharing.Download(t.Context(), tc.code, tc.file, false)
+		_, err := f.sharing.Download(t.Context(), f.link(tc.code), tc.file, false)
 		if !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.code, err, tc.want)
 		}
@@ -220,7 +226,7 @@ func TestDownloadRespectsTheAtomicCounter(t *testing.T) {
 	f := newSharingFixture()
 	f.repo.limit[1] = 0
 
-	_, err := f.sharing.Download(t.Context(), "trip", photoID, false)
+	_, err := f.sharing.Download(t.Context(), f.link("trip"), photoID, false)
 
 	if !errors.Is(err, links.ErrDownloadLimit) || len(f.presigner.calls) != 0 {
 		t.Errorf("err = %v, presigned %v", err, f.presigner.calls)
@@ -251,7 +257,7 @@ func TestUnlock(t *testing.T) {
 func TestThumbnailPresignsInlineWithoutCounting(t *testing.T) {
 	f := newSharingFixture()
 
-	url, err := f.sharing.Thumbnail(t.Context(), "trip", photoID, false)
+	url, err := f.sharing.Thumbnail(t.Context(), f.link("trip"), photoID, false)
 
 	if err != nil || url != "https://s3.example/bundles/1/photo.thumb.jpg?view" {
 		t.Fatalf("url %q err %v", url, err)
@@ -274,7 +280,7 @@ func TestThumbnailRejections(t *testing.T) {
 	}
 	for _, tc := range cases {
 		f := newSharingFixture()
-		if _, err := f.sharing.Thumbnail(t.Context(), tc.code, tc.file, false); !errors.Is(err, tc.want) {
+		if _, err := f.sharing.Thumbnail(t.Context(), f.link(tc.code), tc.file, false); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.code, err, tc.want)
 		}
 	}
@@ -284,7 +290,7 @@ func TestThumbnailOfFileWithoutOne(t *testing.T) {
 	f := newSharingFixture()
 	f.repo.files[1] = []links.File{{ID: photoID, LinkID: 1, ObjectKey: "bundles/1/doc", Name: "a.pdf"}}
 
-	if _, err := f.sharing.Thumbnail(t.Context(), "trip", photoID, false); !errors.Is(err, links.ErrNotFound) {
+	if _, err := f.sharing.Thumbnail(t.Context(), f.link("trip"), photoID, false); !errors.Is(err, links.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -292,7 +298,7 @@ func TestThumbnailOfFileWithoutOne(t *testing.T) {
 func TestThumbnailStillShownWhenDownloadsAreUsedUp(t *testing.T) {
 	f := newSharingFixture()
 	f.repo.files[5] = []links.File{{ID: photoID, LinkID: 5, ThumbKey: "t"}}
-	if _, err := f.sharing.Thumbnail(t.Context(), "used", photoID, false); err != nil {
+	if _, err := f.sharing.Thumbnail(t.Context(), f.link("used"), photoID, false); err != nil {
 		t.Error(err)
 	}
 }

@@ -27,7 +27,7 @@ Redis is optional at runtime.
 ## Costs
 
 - During a Redis outage each redirect waits up to about 0.3 s for the failed cache call
-  before reading Postgres.
+  before reading Postgres. Since 0014 only the calls before the circuit opens pay it.
 - Postgres load rises to one query per redirect. At current traffic that is negligible.
 - Features that need Redis for correctness must decide their own failure mode when they
   are added. Rate limits: [0010](0010-rate-limit-in-redis-with-memory-fallback.md).
@@ -35,6 +35,6 @@ Redis is optional at runtime.
 
 ## Revisit when
 
-- Redirect latency during a Redis outage matters enough to add a circuit breaker that
-  skips Redis after repeated failures.
+- Done in [0014](0014-redis-circuit-breaker.md): a circuit breaker skips Redis after
+  repeated failures.
 - Traffic grows so that Postgres cannot absorb every lookup.

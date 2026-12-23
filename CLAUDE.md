@@ -63,5 +63,9 @@ Non-obvious findings. Add one line when something surprises you; delete it when 
   arrive broken. Test them from Go or Python, which send UTF-8.
 - go-oidc v3.22 keeps the JWKS fetch context with `context.WithoutCancel`, so discovery can run
   on a request context. Older guides that say to use `context.Background()` predate that.
+- go-redis runs a new connection's setup (HELLO, SELECT) through the client's hooks with the
+  caller's context. A hook that refuses calls must let those through (docs/adr/0014).
+- Time local HTTP against 127.0.0.1, not localhost: Windows clients try ::1 first and each
+  request lost about 2 s against compose, which listens on IPv4 only.
 - GHCR packages start private. Make the package public after the first push or the
   cluster needs a pull secret.

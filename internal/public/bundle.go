@@ -15,7 +15,7 @@ import (
 const maxUnlockForm = 4 << 10
 
 func (h handlers) gallery(w http.ResponseWriter, r *http.Request, l links.Link) {
-	g, err := h.Sharing.Open(r.Context(), l.Code, h.cookies.valid(r, l))
+	g, err := h.Sharing.Open(r.Context(), l, h.cookies.valid(r, l))
 	if errors.Is(err, links.ErrLocked) {
 		h.pages.locked(w, http.StatusOK, l.Code, false)
 		return
@@ -69,7 +69,7 @@ func (h handlers) download(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	url, err := h.Sharing.Download(r.Context(), code, fileID, h.cookies.valid(r, l))
+	url, err := h.Sharing.Download(r.Context(), l, fileID, h.cookies.valid(r, l))
 	if errors.Is(err, links.ErrLocked) {
 		http.Redirect(w, r, bundlePath(l), http.StatusSeeOther)
 		return
@@ -98,7 +98,7 @@ func (h handlers) thumbnail(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	url, err := h.Sharing.Thumbnail(r.Context(), l.Code, fileID, h.cookies.valid(r, l))
+	url, err := h.Sharing.Thumbnail(r.Context(), l, fileID, h.cookies.valid(r, l))
 	if errors.Is(err, links.ErrLocked) {
 		h.pages.notFound(w)
 		return
@@ -117,7 +117,7 @@ func (h handlers) zip(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	archive, err := h.Sharing.Zip(r.Context(), l.Code, h.cookies.valid(r, l))
+	archive, err := h.Sharing.Zip(r.Context(), l, h.cookies.valid(r, l))
 	if errors.Is(err, links.ErrLocked) {
 		http.Redirect(w, r, bundlePath(l), http.StatusSeeOther)
 		return

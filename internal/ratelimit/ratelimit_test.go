@@ -167,3 +167,19 @@ func TestMemoryForgetsPastWindows(t *testing.T) {
 		t.Errorf("%d entries kept, want only the current window", n)
 	}
 }
+
+func TestLimitsInMemoryWhileRedisCircuitIsOpen(t *testing.T) {
+	dead, _ := cache.Open("redis://127.0.0.1:1/0")
+	t.Cleanup(func() { _ = dead.Close() })
+	dead.AddHook(cache.NewBreaker(cache.BreakerOptions{Threshold: 1, Cooldown: time.Hour, Now: time.Now, OnChange: func(bool) {}}))
+	_ = dead.Ping(t.Context()).Err()
+	f := newFixture(t, dead)
+	l := f.limiter()
+
+	allowN(t, l, perMin, visitor, 3)
+	ok, _ := l.Allow(t.Context(), perMin, visitor)
+
+	if ok {
+		t.Error("fourth request allowed while the circuit is open")
+	}
+}

@@ -49,7 +49,7 @@ and write.
 
 ## Revisit when
 
-- Redis outages are long or frequent: add a circuit breaker so outages stop costing over
-  a second per page (applies to the cache as well).
+- Done in [0014](0014-redis-circuit-breaker.md): a circuit breaker stops outages costing
+  a timeout per request.
 - Password guessing from many addresses shows in `link_rate_limited_total{scope="unlock"}`
   or the logs: add a per-code limit.

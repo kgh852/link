@@ -312,3 +312,22 @@ func TestClientsBehindTheTrustedProxyAreCountedSeparately(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreachableRedisStopsCostingTimeouts(t *testing.T) {
+	db := storetest.New(t)
+	env := validEnv(db.URL, "")
+	env["LINK_REDIS_URL"] = "redis://10.255.255.1:6379/0"
+	addr, _ := startApp(t, env)
+	insertURLLink(t, db, "slowredis", "https://example.com/x")
+	for range 3 {
+		location(t, "http://"+addr+"/slowredis")
+	}
+
+	start := time.Now()
+	status, _ := location(t, "http://"+addr+"/slowredis")
+	elapsed := time.Since(start)
+
+	if status != http.StatusFound || elapsed > 100*time.Millisecond {
+		t.Errorf("status %d after %v, want a redirect without waiting for redis", status, elapsed)
+	}
+}
