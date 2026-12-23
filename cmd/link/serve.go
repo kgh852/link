@@ -16,11 +16,13 @@ import (
 
 	"github.com/kgh852/link/internal/admin"
 	"github.com/kgh852/link/internal/cache"
+	"github.com/kgh852/link/internal/clientip"
 	"github.com/kgh852/link/internal/config"
 	"github.com/kgh852/link/internal/links"
 	"github.com/kgh852/link/internal/metrics"
 	"github.com/kgh852/link/internal/objects"
 	"github.com/kgh852/link/internal/public"
+	"github.com/kgh852/link/internal/ratelimit"
 	"github.com/kgh852/link/internal/server"
 	"github.com/kgh852/link/internal/store"
 	"github.com/kgh852/link/internal/thumbs"
@@ -28,6 +30,7 @@ import (
 
 const (
 	cacheKeyPrefix    = "link:code:"
+	limitKeyPrefix    = "link:"
 	multipartOverhead = 1 << 20
 	startupTimeout    = 30 * time.Second
 	shutdownTimeout   = 25 * time.Second
@@ -78,6 +81,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Now:          time.Now,
 		HomeURL:      cfg.HomeURL,
 		UnlockSecret: cfg.SessionSecret,
+		Limiter:      newLimiter(cfg, redisClient, m, logger),
+		ClientIP:     clientip.New(cfg.TrustedProxies).From,
+		PageRate:     public.Rate{Count: cfg.RateLimit.Count, Per: cfg.RateLimit.Per},
 	})
 
 	endpoints, err := listen(ctx, logger, cfg.HTTPAddr, router, cfg.MetricsAddr, m.Handler())
@@ -120,6 +126,19 @@ func openRedis(ctx context.Context, cfg config.Config, logger *slog.Logger) (*re
 		logger.Warn("redis unavailable at startup, serving from postgres", "error", err)
 	}
 	return client, nil
+}
+
+func newLimiter(cfg config.Config, redisClient *redis.Client, m *metrics.Metrics, logger *slog.Logger) *ratelimit.Limiter {
+	return ratelimit.New(ratelimit.Deps{
+		Redis:  redisClient,
+		Prefix: limitKeyPrefix,
+		Secret: cfg.SessionSecret,
+		Now:    time.Now,
+		OnRedisError: func(err error) {
+			m.DependencyError("redis")
+			logger.Debug("rate limit", "error", err)
+		},
+	})
 }
 
 func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Client, m *metrics.Metrics, logger *slog.Logger) *links.Service {

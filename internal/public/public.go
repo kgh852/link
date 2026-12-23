@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -37,6 +38,9 @@ type Deps struct {
 	Now          func() time.Time
 	HomeURL      string
 	UnlockSecret []byte
+	Limiter      Limiter
+	ClientIP     func(*http.Request) netip.Addr
+	PageRate     Rate
 }
 
 type handlers struct {
@@ -55,11 +59,12 @@ func Mount(r chi.Router, deps Deps) {
 	r.Get("/", h.home)
 	r.Get("/robots.txt", h.robots)
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServerFS(static)))
-	r.Get("/{code}", h.open)
-	r.Post("/{code}/unlock", h.unlock)
-	r.Get("/{code}/f/{fileID}", h.download)
-	r.Get("/{code}/t/{fileID}", h.thumbnail)
-	r.Get("/{code}/zip", h.zip)
+	pages, thumbs, unlock := h.limit(pageRule(deps.PageRate)), h.limit(thumbnailRule(deps.PageRate)), h.limit(unlockRule)
+	r.With(pages).Get("/{code}", h.open)
+	r.With(unlock).Post("/{code}/unlock", h.unlock)
+	r.With(pages).Get("/{code}/f/{fileID}", h.download)
+	r.With(thumbs).Get("/{code}/t/{fileID}", h.thumbnail)
+	r.With(pages).Get("/{code}/zip", h.zip)
 }
 
 func (h handlers) home(w http.ResponseWriter, r *http.Request) {

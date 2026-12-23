@@ -110,6 +110,7 @@ A panic in a handler returns `500`, is logged with the request ID, and is counte
 | `link_http_request_duration_seconds` | histogram | `route` |
 | `link_redirects_total` | counter | `kind`: `url` redirects, `bundle` gallery views (not password forms) |
 | `link_downloads_total` | counter | `type` (`file`, `zip`) |
+| `link_rate_limited_total` | counter | `scope` (`page`, `thumbnail`, `unlock`) |
 | `link_upload_bytes_total` | counter | |
 | `link_clicks_dropped_total` | counter | |
 | `link_dependency_errors_total` | counter | `dependency` (`postgres`, `redis`, `s3`, later `oidc`) |
@@ -136,6 +137,7 @@ everything else at `info`. Secrets and client IPs are never logged.
 | Alerts | `PrometheusRule`, routed by Alertmanager to Discord |
 | Logs | Not collected. Read with `kubectl logs` while the pod exists. |
 | Grafana, link stats | PostgreSQL data source with a read-only role on `clicks` and `links` |
+| Client IP | Traefik's Service needs `externalTrafficPolicy: Local`; with `Cluster` the node rewrites the source and every visitor shares one IP and one rate limit. `LINK_TRUSTED_PROXIES` must cover the Traefik pods and any proxy in front of Traefik. |
 
 Starting alerts:
 

@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/kgh852/link/internal/links"
 	"github.com/kgh852/link/web"
@@ -46,6 +49,12 @@ func (p pages) notFound(w http.ResponseWriter) {
 
 func (p pages) gone(w http.ResponseWriter) {
 	p.message(w, http.StatusGone, "더 이상 열 수 없습니다", "만료되었거나 비활성화되었거나 다운로드 횟수를 다 쓴 링크입니다.")
+}
+
+func (p pages) tooMany(w http.ResponseWriter, retry time.Duration) {
+	seconds := int(math.Ceil(retry.Seconds()))
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	p.message(w, http.StatusTooManyRequests, "요청이 너무 많습니다", fmt.Sprintf("%d초 뒤에 다시 시도해 주세요.", seconds))
 }
 
 func (p pages) message(w http.ResponseWriter, status int, title, text string) {

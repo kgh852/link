@@ -265,3 +265,50 @@ func TestRedirectsKeepWorkingWithoutRedis(t *testing.T) {
 		t.Errorf("redis errors not counted:\n%s", metrics)
 	}
 }
+
+func TestRateLimitIsSharedBetweenPods(t *testing.T) {
+	redisURL := os.Getenv("LINK_TEST_REDIS_URL")
+	if redisURL == "" {
+		t.Skip("LINK_TEST_REDIS_URL not set")
+	}
+	dbURL := storetest.New(t).URL
+	secret := make([]byte, 32)
+	_, _ = rand.Read(secret)
+	pod := func() string {
+		env := validEnv(dbURL, "")
+		env["LINK_REDIS_URL"], env["LINK_RATE_LIMIT"] = redisURL, "3/m"
+		env["LINK_SESSION_SECRET"] = base64.StdEncoding.EncodeToString(secret)
+		addr, _ := startApp(t, env)
+		return "http://" + addr + "/nope"
+	}
+	podA, podB := pod(), pod()
+
+	for i, u := range []string{podA, podB, podA} {
+		if got := send(t, http.MethodGet, u, "", "").status; got != http.StatusNotFound {
+			t.Fatalf("request %d: %d, want 404 within the limit", i+1, got)
+		}
+	}
+	got := send(t, http.MethodGet, podB, "", "")
+	if got.status != http.StatusTooManyRequests {
+		t.Errorf("4th request across pods: %d, want 429", got.status)
+	}
+}
+
+func TestClientsBehindTheTrustedProxyAreCountedSeparately(t *testing.T) {
+	env := validEnv(storetest.New(t).URL, "")
+	env["LINK_RATE_LIMIT"], env["LINK_TRUSTED_PROXIES"] = "1/m", "127.0.0.0/8,::1/128"
+	addr, _ := startApp(t, env)
+
+	for _, client := range []string{"198.51.100.1", "198.51.100.2", "198.51.100.3"} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/nope", nil)
+		req.Header.Set("X-Forwarded-For", client)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("client %s: %d, want its own limit", client, resp.StatusCode)
+		}
+	}
+}

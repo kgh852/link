@@ -17,6 +17,7 @@ type Metrics struct {
 	dependencyErrs  *prometheus.CounterVec
 	redirects       *prometheus.CounterVec
 	downloads       *prometheus.CounterVec
+	rateLimited     *prometheus.CounterVec
 }
 
 func New(version string) *Metrics {
@@ -43,6 +44,10 @@ func New(version string) *Metrics {
 			Name: "link_downloads_total",
 			Help: "Downloads handed out, by type.",
 		}, []string{"type"}),
+		rateLimited: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "link_rate_limited_total",
+			Help: "Requests refused by the per-client rate limit, by scope.",
+		}, []string{"scope"}),
 	}
 	buildInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "link_build_info",
@@ -58,6 +63,7 @@ func New(version string) *Metrics {
 		m.requestDuration,
 		m.dependencyErrs,
 		m.redirects,
+		m.rateLimited,
 		m.downloads,
 	)
 	return m
@@ -78,6 +84,10 @@ func (m *Metrics) Redirect(kind string) {
 
 func (m *Metrics) Download(kind string) {
 	m.downloads.WithLabelValues(kind).Inc()
+}
+
+func (m *Metrics) RateLimited(scope string) {
+	m.rateLimited.WithLabelValues(scope).Inc()
 }
 
 func (m *Metrics) Handler() http.Handler {
