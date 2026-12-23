@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -130,15 +131,9 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 
 func (a *Auth) RequireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		session, err := a.session(r)
-		if errors.Is(err, ErrNoSession) {
-			apiError(w, http.StatusUnauthorized, "login required")
-			return
-		}
-		if err != nil {
-			a.deps.OnDependencyError("redis")
-			a.deps.Logger.ErrorContext(r.Context(), "read session", "error", err)
-			apiError(w, http.StatusServiceUnavailable, "session store unavailable")
+		session, ok := a.loadSession(r, func() { apiError(w, http.StatusUnauthorized, "login required") },
+			func() { apiError(w, http.StatusServiceUnavailable, "session store unavailable") })
+		if !ok {
 			return
 		}
 		if changesState(r.Method) && !validCSRF(r, session.CSRF) {
@@ -147,6 +142,37 @@ func (a *Auth) RequireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(withSession(r.Context(), session)))
 	})
+}
+
+func (a *Auth) RequireAdminPage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		toLogin := func() {
+			http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		}
+		unavailable := func() {
+			plain(w, http.StatusServiceUnavailable, "세션 저장소에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.")
+		}
+		session, ok := a.loadSession(r, toLogin, unavailable)
+		if !ok {
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(withSession(r.Context(), session)))
+	})
+}
+
+func (a *Auth) loadSession(r *http.Request, missing, unavailable func()) (Session, bool) {
+	session, err := a.session(r)
+	if errors.Is(err, ErrNoSession) {
+		missing()
+		return Session{}, false
+	}
+	if err != nil {
+		a.deps.OnDependencyError("redis")
+		a.deps.Logger.ErrorContext(r.Context(), "read session", "error", err)
+		unavailable()
+		return Session{}, false
+	}
+	return session, true
 }
 
 func (a *Auth) session(r *http.Request) (Session, error) {

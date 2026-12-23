@@ -1,0 +1,30 @@
+{{template "admin_head" .}}
+<p><a href="/admin">← 목록</a></p>
+<section id="link" data-link-id="{{.Link.ID}}" data-kind="{{.Link.Kind}}">
+<h1>{{if .Link.Title}}{{.Link.Title}}{{else}}{{.Link.Code}}{{end}}</h1>
+<p class="meta"><span class="status {{.Status.Class}}">{{.Status.Label}}</span> <a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a> <button type="button" data-copy="{{.URL}}">주소 복사</button></p>
+<p class="meta">다운로드 {{.Link.DownloadCount}}회{{with .Link.MaxDownloads}} / 최대 {{.}}회{{end}}{{if .Link.PasswordHash}} · 비밀번호 걸림{{end}} · 만든 날 <time datetime="{{.Link.CreatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.Link.CreatedAt.UTC.Format "2006-01-02 15:04"}} UTC</time></p>
+</section>
+<h2>설정</h2>
+<form id="edit" class="settings" data-expires="{{iso .Link.ExpiresAt}}">
+{{if eq .Link.Kind "bundle"}}<label>제목 <input name="title" value="{{.Link.Title}}" required maxlength="200"></label>
+<label>최대 다운로드 횟수 <input name="max_downloads" type="number" min="1" value="{{with .Link.MaxDownloads}}{{.}}{{end}}" placeholder="제한 없음"></label>
+<label>새 비밀번호 <input name="password" type="password" autocomplete="new-password" placeholder="바꾸지 않으면 비워 두세요"></label>
+{{if .Link.PasswordHash}}<label class="check"><input name="clear_password" type="checkbox"> 비밀번호 해제</label>{{end}}
+{{else}}<label>대상 주소 <input name="target_url" type="url" value="{{.Link.TargetURL}}" required></label>
+{{end}}<label>만료 <input name="expires_at" type="datetime-local"></label>
+<label class="check"><input name="disabled" type="checkbox"{{if .Link.Disabled}} checked{{end}}> 비활성화</label>
+<button>저장</button>
+<p class="error" role="alert" hidden></p>
+</form>
+{{if eq .Link.Kind "bundle"}}<h2>파일 {{len .Files}}개</h2>
+<div id="upload" class="dropzone">
+<p>파일을 여기에 끌어다 놓거나 <label class="button">파일 선택<input type="file" multiple hidden></label></p>
+<ul class="progress"></ul>
+</div>
+<ul class="files admin-files">
+{{range .Files}}<li data-file="{{.ID}}">{{if .ThumbURL}}<img src="{{.ThumbURL}}" width="{{.Width}}" height="{{.Height}}" loading="lazy" alt="">{{else}}<span class="icon" aria-hidden="true"></span>{{end}}<span class="name">{{.Name}}</span><span class="size">{{bytes .Size}}</span><button type="button" data-delete-file="{{.ID}}">삭제</button></li>
+{{end}}</ul>
+{{end}}<h2>삭제</h2>
+<p><button type="button" class="danger" id="delete-link">이 링크 삭제</button></p>
+{{template "admin_foot"}}

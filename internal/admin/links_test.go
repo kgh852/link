@@ -28,6 +28,7 @@ type fakeLinks struct {
 	patchID int64
 	newURL  links.NewURLLink
 	deleted int64
+	detail  *links.Link
 	err     error
 }
 
@@ -41,6 +42,9 @@ func (f *fakeLinks) ListLinks(_ context.Context, filter links.ListFilter) (links
 }
 
 func (f *fakeLinks) LinkDetail(_ context.Context, id int64) (links.Link, []links.File, error) {
+	if f.detail != nil && f.detail.ID == id {
+		return *f.detail, nil, nil
+	}
 	if id != 2 {
 		return links.Link{}, nil, links.ErrNotFound
 	}

@@ -20,11 +20,12 @@ import (
 )
 
 type flow struct {
-	t        *testing.T
-	router   chi.Router
-	provider *oidctest.Provider
-	depErrs  []string
-	reached  int
+	t         *testing.T
+	router    chi.Router
+	pageGuard func(http.Handler) http.Handler
+	provider  *oidctest.Provider
+	depErrs   []string
+	reached   int
 }
 
 func newFlow(t *testing.T) *flow {
@@ -47,6 +48,7 @@ func newFlowWith(t *testing.T, tweak func(*auth.Deps)) *flow {
 	tweak(&deps)
 	a := auth.New(deps)
 	a.Mount(f.router)
+	f.pageGuard = a.RequireAdminPage
 	f.router.Group(func(r chi.Router) {
 		r.Use(a.RequireAdmin)
 		f.mountProbe(r)
@@ -343,5 +345,34 @@ func TestSessionWithoutCSRFTokenCannotChangeState(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("empty token matched an empty header: %d", rec.Code)
+	}
+}
+
+func TestPagesSendVisitorsWithoutASessionToLogin(t *testing.T) {
+	f := newFlow(t)
+	reached := 0
+	f.router.With(f.pageGuard).Get("/admin/links/{id}", func(w http.ResponseWriter, _ *http.Request) { reached++ })
+
+	rec := f.do(http.MethodGet, "/admin/links/2?tab=files", nil, nil)
+
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/auth/login?next=%2Fadmin%2Flinks%2F2%3Ftab%3Dfiles" || reached != 0 {
+		t.Errorf("status %d location %q reached %d", rec.Code, rec.Header().Get("Location"), reached)
+	}
+	session, _ := f.signIn()
+	if rec := f.do(http.MethodGet, "/admin/links/2", nil, nil, session); rec.Code != http.StatusOK || reached != 1 {
+		t.Errorf("with session: %d reached %d", rec.Code, reached)
+	}
+}
+
+func TestPagesDuringSessionStoreOutage(t *testing.T) {
+	dead, _ := cache.Open("redis://127.0.0.1:1/0")
+	t.Cleanup(func() { _ = dead.Close() })
+	f := newFlowWith(t, func(d *auth.Deps) { d.Sessions = auth.NewSessions(dead, "x:", time.Hour) })
+	f.router.With(f.pageGuard).Get("/admin", func(http.ResponseWriter, *http.Request) {})
+
+	rec := f.do(http.MethodGet, "/admin", nil, nil, &http.Cookie{Name: "__Host-session", Value: "abc"})
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status %d, want 503 rather than a login loop", rec.Code)
 	}
 }

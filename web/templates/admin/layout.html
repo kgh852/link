@@ -1,0 +1,20 @@
+{{define "admin_head"}}<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="csrf-token" content="{{.CSRF}}">
+<title>{{.Title}} · link 관리</title>
+<link rel="stylesheet" href="/static/site.css">
+<script src="/static/admin.js" defer></script>
+</head>
+<body class="admin">
+<header class="bar">
+<a href="/admin">link 관리</a>
+{{if .CSRF}}<form class="logout" method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><span>{{.User}}</span><button>로그아웃</button></form>{{else if .User}}<span>{{.User}}</span>{{end}}
+</header>
+<main>{{end}}
+{{define "admin_foot"}}</main>
+</body>
+</html>{{end}}

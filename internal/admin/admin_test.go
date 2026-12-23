@@ -77,15 +77,25 @@ type fixture struct {
 }
 
 func newFixture(maxUpload int64) *fixture {
+	return newFixtureWith(maxUpload, func(*admin.Deps) {})
+}
+
+func newFixtureWith(maxUpload int64, adjust func(*admin.Deps)) *fixture {
 	f := &fixture{bundles: &fakeBundles{}, links: newFakeLinks(), files: &fakeFiles{}, logs: &bytes.Buffer{}, router: chi.NewRouter()}
-	admin.Mount(f.router, admin.Deps{
+	deps := admin.Deps{
 		Bundles:        f.bundles,
 		Links:          f.links,
 		Files:          f.files,
 		Logger:         slog.New(slog.NewJSONHandler(f.logs, nil)),
 		BaseURL:        "https://go.example.com",
 		MaxUploadBytes: maxUpload,
-	})
+		Presigner:      fakeViewPresigner{},
+		Now:            func() time.Time { return pageNow },
+		Session:        func(context.Context) (string, string) { return "kgh", "csrf-123" },
+	}
+	adjust(&deps)
+	admin.Mount(f.router, deps)
+	admin.MountPages(f.router, deps)
 	return f
 }
 
