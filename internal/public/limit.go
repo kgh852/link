@@ -46,3 +46,8 @@ func (h handlers) limit(rule ratelimit.Rule) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+func PageLimit(deps Deps) func(http.Handler) http.Handler {
+	h := handlers{Deps: deps, pages: newPages()}
+	return h.limit(pageRule(deps.PageRate))
+}

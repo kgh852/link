@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/kgh852/link/internal/admin"
+	"github.com/kgh852/link/internal/auth"
 	"github.com/kgh852/link/internal/cache"
 	"github.com/kgh852/link/internal/clientip"
 	"github.com/kgh852/link/internal/config"
@@ -31,6 +32,7 @@ import (
 const (
 	cacheKeyPrefix    = "link:code:"
 	limitKeyPrefix    = "link:"
+	sessionKeyPrefix  = "link:"
 	multipartOverhead = 1 << 20
 	startupTimeout    = 30 * time.Second
 	shutdownTimeout   = 25 * time.Second
@@ -64,10 +66,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	linkService := newLinkService(cfg, db, redisClient, m, logger)
 	bucket := objects.New(s3Client(cfg, cfg.S3.Endpoint), cfg.S3.Bucket,
 		objects.Upload{PartSize: cfg.Upload.PartSize, Concurrency: cfg.Upload.Concurrency})
-	if cfg.DevAdminBypass {
-		mountAdmin(router, cfg, db, linkService, bucket, m, logger)
-	}
-	public.Mount(router, public.Deps{
+	publicDeps := public.Deps{
 		Links: linkService,
 		Sharing: links.NewSharing(links.SharingDeps{
 			Links:     linkService,
@@ -84,7 +83,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Limiter:      newLimiter(cfg, redisClient, m, logger),
 		ClientIP:     clientip.New(cfg.TrustedProxies).From,
 		PageRate:     public.Rate{Count: cfg.RateLimit.Count, Per: cfg.RateLimit.Per},
+	}
+	guard := adminGuard(router, cfg, redisClient, public.PageLimit(publicDeps), m, logger)
+	router.Group(func(r chi.Router) {
+		r.Use(guard)
+		mountAdmin(r, cfg, db, linkService, bucket, m, logger)
 	})
+	public.Mount(router, publicDeps)
 
 	endpoints, err := listen(ctx, logger, cfg.HTTPAddr, router, cfg.MetricsAddr, m.Handler())
 	if err != nil {
@@ -156,8 +161,32 @@ func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Clien
 	})
 }
 
+func adminGuard(router chi.Router, cfg config.Config, redisClient *redis.Client, limit func(http.Handler) http.Handler, m *metrics.Metrics, logger *slog.Logger) func(http.Handler) http.Handler {
+	if cfg.DevAdminBypass {
+		logger.Warn("admin API is open without login because LINK_DEV_ADMIN_BYPASS is set")
+		router.With(auth.DevBypass).Get("/api/session", auth.SessionInfo)
+		return auth.DevBypass
+	}
+	a := auth.New(auth.Deps{
+		Provider: auth.NewOIDC(auth.OIDCConfig{
+			Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
+			RedirectURL: cfg.BaseURL + "/auth/callback",
+		}),
+		Sessions:          auth.NewSessions(redisClient, sessionKeyPrefix, auth.SessionTTL),
+		Secret:            cfg.SessionSecret,
+		AdminGroup:        cfg.AdminGroup,
+		Now:               time.Now,
+		Logger:            logger,
+		OnDependencyError: m.DependencyError,
+	})
+	router.Group(func(r chi.Router) {
+		r.Use(limit)
+		a.Mount(r)
+	})
+	return a.RequireAdmin
+}
+
 func mountAdmin(router chi.Router, cfg config.Config, db *store.Store, linkService *links.Service, bucket *objects.Bucket, m *metrics.Metrics, logger *slog.Logger) {
-	logger.Warn("admin API is open without login because LINK_DEV_ADMIN_BYPASS is set")
 	admin.Mount(router, admin.Deps{
 		Bundles: linkService,
 		Files: links.NewFiles(links.FilesDeps{

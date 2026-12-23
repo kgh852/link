@@ -31,7 +31,7 @@ Redis is optional at runtime.
 - Postgres load rises to one query per redirect. At current traffic that is negligible.
 - Features that need Redis for correctness must decide their own failure mode when they
   are added. Rate limits: [0010](0010-rate-limit-in-redis-with-memory-fallback.md).
-  Admin sessions: not yet.
+  Admin sessions: [0011](0011-oidc-login-with-redis-sessions.md).
 
 ## Revisit when
 

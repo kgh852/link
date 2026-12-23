@@ -55,13 +55,13 @@ func uploadBody(t *testing.T, name string, content []byte) (*bytes.Buffer, strin
 	return &buf, w.FormDataContentType()
 }
 
-func TestAdminAPIIsNotMountedWithoutDevBypass(t *testing.T) {
+func TestAdminAPINeedsLoginWithoutDevBypass(t *testing.T) {
 	addr, _ := startApp(t, validEnv(storetest.New(t).URL, ""))
 
 	status, _ := post(t, "http://"+addr+"/api/bundles", "application/json", bytes.NewBufferString(`{"title":"x"}`))
 
-	if status != http.StatusNotFound {
-		t.Errorf("status = %d, want 404 while login does not exist", status)
+	if status != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401 without a session", status)
 	}
 }
 

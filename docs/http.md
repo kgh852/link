@@ -38,13 +38,20 @@ See [adr/0010](adr/0010-rate-limit-in-redis-with-memory-fallback.md).
 
 ## Admin
 
-Until login exists, `/api/*` is mounted only with `LINK_DEV_ADMIN_BYPASS=true`, which
-startup refuses for any base URL other than `http://localhost`. Without it every admin route
-is `404`, so a production deploy never exposes an unauthenticated upload API.
+All admin routes need a session. A session is only created for an ID token whose `groups`
+claim holds `LINK_ADMIN_GROUP`, so having one means being an admin.
 
-All admin routes need a session whose ID token had `LINK_ADMIN_GROUP` in `groups`.
-No session: `401`. Session without the group: `403`. Requests that change state also need
-the `X-CSRF-Token` header.
+| Case | Result |
+|---|---|
+| No session cookie, unknown or expired session | `401` `{"error":"login required"}` |
+| `POST`, `PATCH`, `DELETE` without the session's `X-CSRF-Token` | `403` |
+| Redis unreachable | `503`; the session is not treated as gone |
+
+`GET /api/session` returns `{username, csrf_token}` for the admin page to send back in
+`X-CSRF-Token`. The token differs from the session ID, which stays in an `HttpOnly` cookie.
+
+With `LINK_DEV_ADMIN_BYPASS=true` (allowed only for `http://localhost`) every admin route
+works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` reports `dev`.
 
 | Method | Path | Result |
 |---|---|---|
@@ -84,11 +91,24 @@ buffered to memory or disk. `201` returns `{id, name, size, content_type, positi
 
 ## Auth
 
-| Path | Result |
-|---|---|
-| `/auth/login` | Starts Authorization Code + PKCE with state and nonce |
-| `/auth/callback` | Exchanges the code, verifies the ID token, checks the group, starts a session |
-| `/auth/logout` | Deletes the session, redirects to Authentik end-session |
+| Method | Path | Result |
+|---|---|---|
+| GET | `/auth/login?next=/admin` | Starts Authorization Code + PKCE with fresh state and nonce, `302` to Authentik. `next` must be a local path, otherwise `/admin` |
+| GET | `/auth/callback` | Checks state, exchanges the code, verifies the ID token (signature, issuer, audience, expiry, nonce), checks the group, starts a session, `302` to `next` |
+| POST | `/auth/logout` | Needs the session and its CSRF token (header or `csrf_token` form field). Deletes the session, `303` to Authentik end-session |
+
+- OIDC discovery runs at the first login, not at startup, so public links never depend on
+  Authentik. A failed discovery is retried on the next login: `503` and
+  `link_dependency_errors_total{dependency="oidc"}`.
+- While logging in, state, nonce and PKCE verifier live in `__Host-login`, signed with
+  `LINK_SESSION_SECRET`, valid 10 minutes.
+- The session cookie is `__Host-session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`,
+  12 hours. Redis holds `link:session:{sha256(id)}` with the subject, username and CSRF
+  token, expiring with the cookie. No email or ID token is stored.
+- Callback refusals: bad or missing state `400`, provider error `403`, token not verified
+  `400`, not in the group `403`. None creates a session.
+- `/auth/*` and `/api/session` share the `page` rate limit.
+  See [adr/0011](adr/0011-oidc-login-with-redis-sessions.md).
 
 ## Probes
 
