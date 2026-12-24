@@ -11,13 +11,15 @@
 | GET | `/{code}/f/{fileID}` | Counts a download, `302` to a presigned GET (`attachment`, `no-store`). Locked: `303` to `/{code}` |
 | GET | `/static/*` | Stylesheet, embedded in the binary |
 | GET | `/{code}/t/{fileID}` | `302` to the thumbnail's presigned GET (`inline`). Not counted as a download. Locked, or no thumbnail: `404` |
+| GET | `/{code}/i/{fileID}` | Image address: `302` to the original's presigned GET (`inline`, `no-store`), for opening or embedding one photo. Only files that got a thumbnail (decoded images). Not counted as a download. Locked: `303` to `/{code}` |
 | GET | `/{code}/zip` | Streams every file as one zip, counted as one download. Locked: `303` to the gallery. No files: `404` |
 
 Unknown code: `404` page. Disabled, expired or over the download limit: `410` page.
 A failed lookup returns `500` without details; the cause is logged. All pages are HTML,
 `no-store`, and in Korean, since recipients are. Titles and file names are escaped by
 `html/template`. A bundle whose downloads are used up still shows its gallery; only
-downloads return `410`.
+downloads return `410`. Opening originals through `/{code}/i/{fileID}` is viewing, not
+downloading, so a download limit does not cap it.
 
 `no-store` keeps browsers from remembering the redirect, so disabling a link or changing
 its target applies to people who opened it before.
@@ -28,7 +30,7 @@ Public routes are limited per client IP, counted in Redis so all pods share one 
 | Scope | Routes | Limit |
 |---|---|---|
 | `page` | `/{code}`, `/{code}/f/{fileID}`, `/{code}/zip` | `LINK_RATE_LIMIT` (default `60/m`) |
-| `thumbnail` | `/{code}/t/{fileID}` | 10 × `LINK_RATE_LIMIT`, since one gallery view loads up to 50 |
+| `thumbnail` | `/{code}/t/{fileID}`, `/{code}/i/{fileID}` | 10 × `LINK_RATE_LIMIT`, since one gallery view loads up to 50 |
 | `unlock` | `POST /{code}/unlock` | 5 per minute, checked before the password |
 
 Above the limit: `429` page in Korean with `Retry-After` in seconds, and
@@ -57,7 +59,7 @@ works without login or CSRF token, `/auth/*` is not mounted, and `/api/session` 
 |---|---|---|
 | GET | `/admin` | `302` to `/admin/shares` |
 | GET | `/admin/links?q=&before=` | URL links: paste-and-shorten form, list with status and copy button |
-| GET | `/admin/shares?q=&before=` | File shares as folders: dropping files anywhere creates a folder and uploads them; "New folder" sets title, password, expiry and download limit |
+| GET | `/admin/shares?q=&before=` | File shares as folders: dropping files anywhere creates a folder and uploads them; "New folder" sets the title. No password, expiry or download limit is set from the pages; settings only offer to clear ones made earlier or through the API |
 | GET | `/admin/links/{id}` | Folder contents (name, size, type, date) or link details; drop files to upload; settings and delete in a dialog |
 | GET | `/admin/links/{id}/files/{fileID}/thumbnail` | `302` to a presigned thumbnail URL, `no-store` |
 | GET | `/api/links` | List links, with search and paging |

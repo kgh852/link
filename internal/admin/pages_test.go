@@ -70,8 +70,8 @@ func TestLinksTab(t *testing.T) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	if strings.Contains(body, `id="dropzone"`) {
-		t.Error("file dropzone on the links tab")
+	if strings.Contains(body, `id="dropzone"`) || strings.Contains(body, `name="expires_at"`) {
+		t.Error("file dropzone or expiry on the links tab")
 	}
 }
 
@@ -90,11 +90,16 @@ func TestSharesTab(t *testing.T) {
 		t.Fatalf("status %d filter %+v", status, f.links.filter)
 	}
 	for _, want := range []string{
-		`id="dropzone"`, `name="password"`, `name="expires_at"`, `name="max_downloads"`, `href="/admin/shares" aria-current="page"`,
+		`id="dropzone"`, `href="/admin/shares" aria-current="page"`,
 		`&lt;script&gt;alert(1)&lt;/script&gt;`, `data-locked`, "횟수 소진", "3개 · 3.0 MiB", `href="/admin/links/1"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
+		}
+	}
+	for _, gone := range []string{`name="password"`, `name="expires_at"`, `name="max_downloads"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("%s still offered when creating a folder", gone)
 		}
 	}
 	if strings.Contains(body, "<script>alert(1)") || strings.Contains(body, "secret-hash") || strings.Count(body, "data-locked") != 1 {
@@ -122,8 +127,8 @@ func TestDetailPage(t *testing.T) {
 	}
 	for _, want := range []string{
 		`data-link-id="2"`, `data-kind="bundle"`, `<img src="/admin/links/2/files/` + photoID.String() + `/thumbnail"`,
-		`data-delete-file="` + photoID.String() + `"`, `id="upload"`, `name="max_downloads"`, `name="password"`,
-		"비밀번호 걸림", `href="/admin/shares" aria-current="page"`,
+		`data-delete-file="` + photoID.String() + `"`, `id="upload"`, `name="clear_password"`,
+		`data-copy="https://go.example.com/trip/i/` + photoID.String() + `"`, "비밀번호 걸림", `href="/admin/shares" aria-current="page"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s", want)
@@ -131,6 +136,11 @@ func TestDetailPage(t *testing.T) {
 	}
 	if strings.Contains(body, "secret-hash") || strings.Contains(body, "bundles/2/a") {
 		t.Error("hash or object key in the page")
+	}
+	for _, gone := range []string{`name="password"`, `name="expires_at"`, `name="max_downloads"`, `name="clear_limit"`, `name="clear_expiry"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("%s offered on a folder without it", gone)
+		}
 	}
 	if status, _ := page(t, f, "/admin/links/9"); status != http.StatusNotFound {
 		t.Errorf("unknown link: %d", status)
@@ -197,6 +207,22 @@ func TestFileKindFollowsTheExtension(t *testing.T) {
 	for name, want := range cases {
 		if got := admin.FileKind(name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestDetailPageOffersToClearOldLimits(t *testing.T) {
+	f := newFixture(1 << 20)
+	limit, expires := 3, created.Add(time.Hour)
+	old := trip
+	old.MaxDownloads, old.ExpiresAt = &limit, &expires
+	f.links.detail = &old
+
+	_, body := page(t, f, "/admin/links/2")
+
+	for _, want := range []string{`name="clear_password"`, `name="clear_limit"`, `name="clear_expiry"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s", want)
 		}
 	}
 }

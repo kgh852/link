@@ -25,6 +25,7 @@ type Sharing interface {
 	Open(ctx context.Context, l links.Link, unlocked bool) (links.Gallery, error)
 	Download(ctx context.Context, l links.Link, fileID uuid.UUID, unlocked bool) (string, error)
 	Thumbnail(ctx context.Context, l links.Link, fileID uuid.UUID, unlocked bool) (string, error)
+	View(ctx context.Context, l links.Link, fileID uuid.UUID, unlocked bool) (string, error)
 	Unlock(ctx context.Context, code, password string) (links.Link, error)
 	Zip(ctx context.Context, l links.Link, unlocked bool) (links.Archive, error)
 }
@@ -63,6 +64,7 @@ func Mount(r chi.Router, deps Deps) {
 	r.With(unlock).Post("/{code}/unlock", h.unlock)
 	r.With(pages).Get("/{code}/f/{fileID}", h.download)
 	r.With(thumbs).Get("/{code}/t/{fileID}", h.thumbnail)
+	r.With(thumbs).Get("/{code}/i/{fileID}", h.view)
 	r.With(pages).Get("/{code}/zip", h.zip)
 }
 

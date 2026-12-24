@@ -36,7 +36,8 @@ flowchart LR
 ## Request paths
 
 - **URL link**: `/{code}` → Redis cache, then Postgres on a miss → `302` to the target.
-- **Bundle page**: `/{code}` → gallery HTML with thumbnails served through presigned URLs.
+- **Bundle page**: `/{code}` → photo album: a banner, 3:4 thumbnail tiles that open the
+  original at `/{code}/i/{fileID}`, other files listed below.
 - **File download**: `/{code}/f/{fileID}` → checks and counts the download → `302` to a
   presigned GET URL. The file bytes never pass through the app.
 - **Zip**: `/{code}/zip` → the app reads each object and streams a stored (uncompressed)

@@ -86,27 +86,47 @@ func (s *Sharing) Download(ctx context.Context, l Link, fileID uuid.UUID, unlock
 }
 
 func (s *Sharing) Thumbnail(ctx context.Context, l Link, fileID uuid.UUID, unlocked bool) (string, error) {
-	if err := requireBundle(l); err != nil {
-		return "", err
-	}
-	if err := l.Viewable(s.deps.Now()); err != nil {
-		return "", err
-	}
-	if err := checkUnlocked(l, unlocked); err != nil {
-		return "", err
-	}
-	file, err := s.deps.Repo.FileByID(ctx, l.ID, fileID)
+	file, err := s.viewableImage(ctx, l, fileID, unlocked)
 	if err != nil {
 		return "", err
-	}
-	if file.ThumbKey == "" {
-		return "", ErrNotFound
 	}
 	url, err := s.deps.Presigner.PresignView(ctx, file.ThumbKey)
 	if err != nil {
 		return "", fmt.Errorf("presign thumbnail: %w", err)
 	}
 	return url, nil
+}
+
+func (s *Sharing) View(ctx context.Context, l Link, fileID uuid.UUID, unlocked bool) (string, error) {
+	file, err := s.viewableImage(ctx, l, fileID, unlocked)
+	if err != nil {
+		return "", err
+	}
+	url, err := s.deps.Presigner.PresignView(ctx, file.ObjectKey)
+	if err != nil {
+		return "", fmt.Errorf("presign view: %w", err)
+	}
+	return url, nil
+}
+
+func (s *Sharing) viewableImage(ctx context.Context, l Link, fileID uuid.UUID, unlocked bool) (File, error) {
+	if err := requireBundle(l); err != nil {
+		return File{}, err
+	}
+	if err := l.Viewable(s.deps.Now()); err != nil {
+		return File{}, err
+	}
+	if err := checkUnlocked(l, unlocked); err != nil {
+		return File{}, err
+	}
+	file, err := s.deps.Repo.FileByID(ctx, l.ID, fileID)
+	if err != nil {
+		return File{}, err
+	}
+	if file.ThumbKey == "" {
+		return File{}, ErrNotFound
+	}
+	return file, nil
 }
 
 func (s *Sharing) Unlock(ctx context.Context, code, password string) (Link, error) {

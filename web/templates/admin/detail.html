@@ -7,9 +7,9 @@
 <dl class="infobar">
 <div><dt>공유 링크</dt><dd><a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a></dd></div>
 {{if eq .Link.Kind "bundle"}}<div><dt>다운로드</dt><dd>{{.Link.DownloadCount}}회{{with .Link.MaxDownloads}} / 최대 {{.}}회{{end}}</dd></div>
-<div><dt>비밀번호</dt><dd>{{if .Link.PasswordHash}}비밀번호 걸림{{else}}없음{{end}}</dd></div>
+{{if .Link.PasswordHash}}<div><dt>비밀번호</dt><dd>비밀번호 걸림</dd></div>{{end}}
 {{else}}<div class="wide"><dt>원래 주소</dt><dd class="break">{{.Link.TargetURL}}</dd></div>
-{{end}}<div><dt>만료</dt><dd>{{with .Link.ExpiresAt}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "2006-01-02 15:04"}} UTC</time>{{else}}없음{{end}}</dd></div>
+{{end}}{{with .Link.ExpiresAt}}<div><dt>만료</dt><dd><time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "2006-01-02 15:04"}} UTC</time></dd></div>{{end}}
 <div><dt>상태</dt><dd>{{if eq .Status.Class "on"}}사용 중{{else}}{{template "status" .Status}}{{end}}</dd></div>
 </dl>
 </div>
@@ -22,7 +22,7 @@
 <td class="cell-muted">{{bytes .Size}}</td>
 <td class="cell-muted">{{kind .Name}}</td>
 <td class="cell-muted"><time datetime="{{.CreatedAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.CreatedAt.UTC.Format "2006-01-02"}}</time></td>
-<td class="cell-actions"><button type="button" class="link-button danger" data-delete-file="{{.ID}}">삭제</button></td>
+<td class="cell-actions">{{if .ThumbURL}}<button type="button" class="link-button" data-copy="{{$.URL}}/i/{{.ID}}">주소 복사</button> {{end}}<button type="button" class="link-button danger" data-delete-file="{{.ID}}">삭제</button></td>
 </tr>
 {{else}}<tr><td colspan="5" class="empty">폴더가 비어 있습니다. 파일을 여기로 끌어다 놓으세요.</td></tr>
 {{end}}</tbody>
@@ -30,14 +30,13 @@
 <div class="drop-hint" aria-hidden="true">놓으면 이 폴더에 올립니다</div>
 </div>
 {{end}}<dialog id="settings">
-<form id="edit" class="dialog-form" data-expires="{{iso .Link.ExpiresAt}}">
+<form id="edit" class="dialog-form">
 <h2>설정</h2>
 {{if eq .Link.Kind "bundle"}}<label>폴더 이름<input name="title" value="{{.Link.Title}}" required maxlength="200"></label>
-<label>최대 다운로드 횟수<input name="max_downloads" type="number" min="1" value="{{with .Link.MaxDownloads}}{{.}}{{end}}" placeholder="제한 없음"></label>
-<label>새 비밀번호<input name="password" type="password" autocomplete="new-password" placeholder="바꾸지 않으면 비워 두세요"></label>
 {{if .Link.PasswordHash}}<label class="check"><input name="clear_password" type="checkbox"> 비밀번호 해제</label>{{end}}
+{{if .Link.MaxDownloads}}<label class="check"><input name="clear_limit" type="checkbox"> 다운로드 횟수 제한 해제</label>{{end}}
 {{else}}<label>원래 주소<input name="target_url" type="url" value="{{.Link.TargetURL}}" required></label>
-{{end}}<label>만료<input name="expires_at" type="datetime-local"></label>
+{{end}}{{if .Link.ExpiresAt}}<label class="check"><input name="clear_expiry" type="checkbox"> 만료 해제</label>{{end}}
 <label class="check"><input name="disabled" type="checkbox"{{if .Link.Disabled}} checked{{end}}> 비활성화 (링크로 열 수 없게)</label>
 <p class="error" role="alert" hidden></p>
 <div class="dialog-actions"><button type="button" class="btn danger" id="delete-link">{{if eq .Link.Kind "bundle"}}폴더 삭제{{else}}링크 삭제{{end}}</button><span class="spacer"></span><button type="button" class="btn" data-close-dialog>취소</button><button class="btn primary">저장</button></div>

@@ -1,6 +1,7 @@
 package public
 
 import (
+	"context"
 	"errors"
 	"mime"
 	"net/http"
@@ -87,7 +88,19 @@ func bundlePath(l links.Link) string {
 	return "/" + url.PathEscape(l.Code)
 }
 
+type imageURL func(ctx context.Context, l links.Link, fileID uuid.UUID, unlocked bool) (string, error)
+
 func (h handlers) thumbnail(w http.ResponseWriter, r *http.Request) {
+	h.redirectToImage(w, r, h.Sharing.Thumbnail, func(http.ResponseWriter, links.Link) { h.pages.notFound(w) })
+}
+
+func (h handlers) view(w http.ResponseWriter, r *http.Request) {
+	h.redirectToImage(w, r, h.Sharing.View, func(w http.ResponseWriter, l links.Link) {
+		http.Redirect(w, r, bundlePath(l), http.StatusSeeOther)
+	})
+}
+
+func (h handlers) redirectToImage(w http.ResponseWriter, r *http.Request, image imageURL, locked func(http.ResponseWriter, links.Link)) {
 	fileID, err := uuid.Parse(chi.URLParam(r, "fileID"))
 	if err != nil {
 		h.pages.notFound(w)
@@ -98,9 +111,9 @@ func (h handlers) thumbnail(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	url, err := h.Sharing.Thumbnail(r.Context(), l, fileID, h.cookies.valid(r, l))
+	url, err := image(r.Context(), l, fileID, h.cookies.valid(r, l))
 	if errors.Is(err, links.ErrLocked) {
-		h.pages.notFound(w)
+		locked(w, l)
 		return
 	}
 	if err != nil {

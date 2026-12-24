@@ -26,7 +26,7 @@ func (s *Service) CreateBundle(ctx context.Context, in NewBundle) (Link, error) 
 	if err := s.validateBundle(in); err != nil {
 		return Link{}, err
 	}
-	l := Link{Kind: KindBundle, Title: in.Title, ExpiresAt: s.bundleExpiry(in.ExpiresAt), MaxDownloads: in.MaxDownloads}
+	l := Link{Kind: KindBundle, Title: in.Title, ExpiresAt: in.ExpiresAt, MaxDownloads: in.MaxDownloads}
 	if in.Password != "" {
 		hash, err := s.deps.HashPassword(in.Password)
 		if err != nil {
@@ -57,12 +57,4 @@ func (s *Service) validateBundle(in NewBundle) error {
 		return ValidateCode(in.Code)
 	}
 	return nil
-}
-
-func (s *Service) bundleExpiry(requested *time.Time) *time.Time {
-	if requested != nil || s.deps.DefaultBundleExpiry == 0 {
-		return requested
-	}
-	expires := s.deps.Now().Add(s.deps.DefaultBundleExpiry)
-	return &expires
 }

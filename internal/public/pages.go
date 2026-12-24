@@ -25,15 +25,28 @@ func newPages(assets *web.Assets) pages {
 type galleryView struct {
 	Link          links.Link
 	Files         []links.File
+	Others        []links.File
+	ImageCount    int
 	DownloadsLeft int
 }
 
 func (p pages) gallery(w http.ResponseWriter, g links.Gallery) {
-	view := galleryView{Link: g.Link, Files: g.Files}
+	others := withoutImages(g.Files)
+	view := galleryView{Link: g.Link, Files: g.Files, Others: others, ImageCount: len(g.Files) - len(others)}
 	if g.Link.MaxDownloads != nil {
 		view.DownloadsLeft = *g.Link.MaxDownloads - g.Link.DownloadCount
 	}
 	p.render(w, http.StatusOK, "gallery.html", view)
+}
+
+func withoutImages(files []links.File) []links.File {
+	var others []links.File
+	for _, f := range files {
+		if f.ThumbKey == "" {
+			others = append(others, f)
+		}
+	}
+	return others
 }
 
 func (p pages) locked(w http.ResponseWriter, status int, code string, wrong bool) {

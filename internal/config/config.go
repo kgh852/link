@@ -31,7 +31,6 @@ type Config struct {
 	AdminGroup           string
 	PresignTTL           time.Duration
 	Upload               Upload
-	DefaultBundleExpiry  time.Duration
 	CleanupInterval      time.Duration
 	RetentionAfterExpiry time.Duration
 	CacheTTL             time.Duration
@@ -105,7 +104,6 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 			MaxFileSize:    r.size("LINK_MAX_FILE_SIZE", 1<<30),
 			MaxBundleFiles: r.positiveInt("LINK_MAX_BUNDLE_FILES", 50),
 		},
-		DefaultBundleExpiry:  r.duration("LINK_DEFAULT_BUNDLE_EXPIRY", 168*time.Hour),
 		CleanupInterval:      r.positiveDuration("LINK_CLEANUP_INTERVAL", time.Hour),
 		RetentionAfterExpiry: r.duration("LINK_RETENTION_AFTER_EXPIRY", 24*time.Hour),
 		CacheTTL:             r.positiveDuration("LINK_CACHE_TTL", 10*time.Minute),
@@ -160,7 +158,6 @@ func (c Config) LogValue() slog.Value {
 		slog.String("metrics_addr", c.MetricsAddr),
 		slog.String("log_level", c.LogLevel.String()),
 		slog.String("admin_group", c.AdminGroup),
-		slog.String("default_bundle_expiry", c.DefaultBundleExpiry.String()),
 		slog.Int64("max_file_size", c.Upload.MaxFileSize),
 		slog.Bool("dev_admin_bypass", c.DevAdminBypass),
 	)

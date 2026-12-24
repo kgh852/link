@@ -45,7 +45,6 @@ is `http://localhost`.
 | `LINK_UPLOAD_CONCURRENCY` | `2` | |
 | `LINK_MAX_FILE_SIZE` | `1GiB` | |
 | `LINK_MAX_BUNDLE_FILES` | `50` | |
-| `LINK_DEFAULT_BUNDLE_EXPIRY` | `168h` | `0` means no expiry |
 | `LINK_CLEANUP_INTERVAL` | `1h` | |
 | `LINK_RETENTION_AFTER_EXPIRY` | `24h` | Grace period before expired bundles are deleted |
 | `LINK_CACHE_TTL` | `10m` | Redis cache for code lookups |

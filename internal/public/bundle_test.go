@@ -110,7 +110,7 @@ func TestGalleryListsFilesAndEscapesTitle(t *testing.T) {
 	if !strings.Contains(body, `href="/static/site.css?v=`) {
 		t.Error("stylesheet not versioned, so a CDN can serve an old one")
 	}
-	if !strings.Contains(body, "바다.jpg") || !strings.Contains(body, `href="/photos/f/`+fileID.String()+`"`) || !strings.Contains(body, "2.0 MiB") {
+	if !strings.Contains(body, "바다.jpg") || !strings.Contains(body, `href="/photos/f/`+docID.String()+`"`) || !strings.Contains(body, "10 B") {
 		t.Errorf("file missing from gallery:\n%s", body)
 	}
 	if strings.Contains(body, "<script>alert(1)") || !strings.Contains(body, "&lt;script&gt;") {
@@ -330,15 +330,45 @@ func mustUnescape(t *testing.T, raw string) string {
 	return path
 }
 
-func TestGalleryShowsThumbnailsWithSize(t *testing.T) {
+func TestGalleryShowsThumbnailsThatOpenTheOriginal(t *testing.T) {
 	body := newFixture("").get("/photos").Body.String()
 
-	img := `<img src="/photos/t/` + fileID.String() + `" width="4000" height="3000" loading="lazy" alt="바다.jpg">`
-	if !strings.Contains(body, img) {
-		t.Errorf("thumbnail tag missing, want %s in:\n%s", img, body)
+	tile := `<a class="tile" id="` + fileID.String() + `" href="/photos/i/` + fileID.String() + `"><img src="/photos/t/` + fileID.String() + `" width="4000" height="3000" loading="lazy" alt="바다.jpg"></a>`
+	if !strings.Contains(body, tile) {
+		t.Errorf("tile missing, want %s in:\n%s", tile, body)
 	}
-	if strings.Contains(body, "/photos/t/"+docID.String()) {
-		t.Error("file without thumbnail got an img tag")
+	if strings.Contains(body, "/photos/t/"+docID.String()) || strings.Contains(body, "/photos/i/"+docID.String()) {
+		t.Error("non-image shown as a photo")
+	}
+}
+
+func TestImageAddressRedirectsToTheOriginal(t *testing.T) {
+	f := newFixture("")
+
+	rec := f.get("/photos/i/" + fileID.String())
+
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://localhost:8333/link/bundles/k?view" {
+		t.Fatalf("status %d Location %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control = %q", rec.Header().Get("Cache-Control"))
+	}
+	if f.repo.counted[1] != 0 || strings.Contains(f.scrape(), "link_downloads_total{") {
+		t.Error("viewing counted as download")
+	}
+}
+
+func TestImageAddressFailures(t *testing.T) {
+	cases := map[string]int{
+		"/photos/i/" + docID.String():  http.StatusNotFound,
+		"/photos/i/nope":               http.StatusNotFound,
+		"/secret/i/" + fileID.String(): http.StatusSeeOther,
+		"/oldbun/i/" + fileID.String(): http.StatusGone,
+	}
+	for path, want := range cases {
+		if rec := newFixture("").get(path); rec.Code != want {
+			t.Errorf("%s: %d, want %d", path, rec.Code, want)
+		}
 	}
 }
 
