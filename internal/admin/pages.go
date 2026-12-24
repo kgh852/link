@@ -9,7 +9,6 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -85,7 +84,7 @@ type pages struct {
 }
 
 func newPages(assets *web.Assets) pages {
-	funcs := template.FuncMap{"bytes": web.HumanBytes, "iso": isoTime, "asset": assets.Path, "kind": FileKind}
+	funcs := template.FuncMap{"bytes": web.HumanBytes, "asset": assets.Path, "kind": FileKind}
 	return pages{tmpl: template.Must(template.New("").Funcs(funcs).ParseFS(web.FS, "templates/admin/*.html"))}
 }
 
@@ -95,13 +94,6 @@ func FileKind(name string) string {
 		return "파일"
 	}
 	return strings.ToUpper(ext) + " 파일"
-}
-
-func isoTime(t *time.Time) string {
-	if t == nil {
-		return ""
-	}
-	return t.UTC().Format(time.RFC3339)
 }
 
 func MountPages(r chi.Router, deps Deps) {

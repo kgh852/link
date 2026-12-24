@@ -176,8 +176,7 @@ func newLinkService(cfg config.Config, db *store.Store, redisClient *redis.Clien
 			m.DependencyError("redis")
 			logger.Debug("link cache", "error", err)
 		},
-		DefaultBundleExpiry: cfg.DefaultBundleExpiry,
-		HashPassword:        links.HashPassword,
+		HashPassword: links.HashPassword,
 	})
 }
 

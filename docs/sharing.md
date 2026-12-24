@@ -33,8 +33,8 @@ A bundle is a titled set of files behind one code.
 | File deleted, object delete fails | The row is gone and the file disappears; the object stays and is reported the same way |
 | Link deleted, object delete fails | Same: the link and its rows are gone, leftover objects are logged and counted |
 - Visitors see a gallery, can download any single file, or download everything as one zip.
-- Bundles expire after `LINK_DEFAULT_BUNDLE_EXPIRY` (default 7 days) unless the admin sets
-  another date. `0` means no default expiry.
+- Bundles live until the admin deletes them. The API still accepts `expires_at` for a link
+  that should stop working on a date; the admin pages no longer set one.
 
 ### Thumbnails
 

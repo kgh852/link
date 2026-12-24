@@ -97,7 +97,7 @@ body.app { min-height: 100vh; display: grid; grid-template-rows: 48px 1fr; }
 .file-cell .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list.files tbody tr:not(:hover) .cell-actions button { visibility: hidden; }
 
-.shorten { display: grid; grid-template-columns: 1fr 9rem 13rem auto; gap: .5rem; margin-bottom: 1.25rem; }
+.shorten { display: grid; grid-template-columns: 1fr 10rem auto; gap: .5rem; margin-bottom: 1.25rem; }
 .shorten .error, .shorten .result { grid-column: 1 / -1; margin: 0; }
 .shorten .result { padding: .55rem .75rem; background: var(--selected); border-radius: 6px; }
 .result-url { font-weight: 600; }
@@ -129,21 +129,29 @@ dialog::backdrop { background: rgb(15 20 25 / 35%); }
 .notice { padding: 4rem 1rem; text-align: center; }
 
 body.public { background: var(--side); }
-.page { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+.page { max-width: 54rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
 .page-head p { margin: 0; color: var(--muted); }
 .panel { max-width: 24rem; margin: 5rem auto 0; padding: 1.75rem; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .panel p { color: var(--muted); }
 .panel form { display: grid; gap: .75rem; margin-top: 1rem; }
 .panel .btn { height: 36px; }
-.gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; }
-.gallery a { display: grid; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; color: var(--text); }
-.gallery a:hover { border-color: #c4cad1; text-decoration: none; }
-.gallery img, .gallery .thumb-file { width: 100%; aspect-ratio: 4 / 3; height: auto; object-fit: cover; display: block; background: var(--hover); }
-.gallery .thumb-file { display: flex; align-items: center; justify-content: center; }
-.gallery .thumb-file .file-small { width: 40px; height: 40px; }
-.gallery .name { padding: .5rem .65rem 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gallery .size { padding: 0 .65rem .55rem; font-size: .8rem; color: var(--muted); }
+.banner { background: #fff; border-bottom: 1px solid var(--line); }
+.banner-inner { max-width: none; margin: 0 auto; padding: 1.75rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.banner h1 { font-size: 1.5rem; margin: 0 0 .2rem; }
+.banner p { margin: 0; color: var(--muted); }
+.album { margin: 0; padding: 2rem 1.5rem 4rem; }
+.tiles { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 14px; margin-bottom: 2.5rem; }
+.tile { display: block; background: #fff; padding: 5px; border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / 6%); transition: transform .12s ease, box-shadow .12s ease; }
+.tile:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgb(0 0 0 / 10%); }
+.tile img { display: block; width: 150px; height: 200px; object-fit: cover; background: var(--hover); }
+.file-rows { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.file-rows li + li { border-top: 1px solid var(--line); }
+.file-rows a { display: flex; align-items: center; gap: .65rem; padding: .6rem .9rem; color: var(--text); }
+.file-rows a:hover { background: var(--hover); text-decoration: none; }
+.file-rows .file-small { width: 28px; height: 28px; flex-shrink: 0; }
+.file-rows .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-rows .size { color: var(--muted); font-size: .85rem; }
 .empty { color: var(--muted); }
 
 @media (max-width: 720px) {
@@ -157,4 +165,8 @@ body.public { background: var(--side); }
   .shorten { grid-template-columns: 1fr; }
   .list th:nth-child(3), .list td:nth-child(3), .list th:nth-child(4), .list td:nth-child(4) { display: none; }
   .account span { display: none; }
+  .banner-inner { padding: 1.25rem 1rem; }
+  .album { padding: 1.25rem 1rem 3rem; }
+  .tiles { gap: 10px; }
+  .tile img { width: 98px; height: 130px; }
 }

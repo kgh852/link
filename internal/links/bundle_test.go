@@ -19,8 +19,8 @@ func TestCreateBundleDefaults(t *testing.T) {
 	if l.Kind != links.KindBundle || l.Code != "bUnd1e" || l.Title != "Trip photos" {
 		t.Errorf("got %+v", l)
 	}
-	if l.ExpiresAt == nil || !l.ExpiresAt.Equal(now.Add(7*24*time.Hour)) {
-		t.Errorf("ExpiresAt = %v, want now + default expiry", l.ExpiresAt)
+	if l.ExpiresAt != nil {
+		t.Errorf("ExpiresAt = %v, want none: bundles live until deleted", l.ExpiresAt)
 	}
 	if l.PasswordHash != "" || l.MaxDownloads != nil {
 		t.Errorf("unexpected lock or limit: %+v", l)
@@ -43,23 +43,6 @@ func TestCreateBundleWithOptions(t *testing.T) {
 	}
 	if len(f.cache.deleted) != 1 || f.cache.deleted[0] != "contract" {
 		t.Errorf("cache deletes = %v", f.cache.deleted)
-	}
-}
-
-func TestCreateBundleWithoutDefaultExpiry(t *testing.T) {
-	f := newFixture("abc123")
-	f.svc = links.NewService(links.Deps{
-		Repo: f.repo, Cache: f.cache, Now: func() time.Time { return now },
-		NewCode: func() (string, error) { return "abc123", nil }, OnCacheError: func(error) {},
-		HashPassword: links.HashPassword,
-	})
-
-	l, err := f.svc.CreateBundle(t.Context(), links.NewBundle{Title: "Forever"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if l.ExpiresAt != nil {
-		t.Errorf("ExpiresAt = %v, want none when the default is 0", l.ExpiresAt)
 	}
 }
 

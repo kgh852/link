@@ -18,17 +18,6 @@ function showError(form, err) {
   box.hidden = !err;
 }
 
-function toLocalInput(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fromLocalInput(value) {
-  return value ? new Date(value).toISOString() : null;
-}
-
 function localizeTimes(root = document) {
   for (const el of root.querySelectorAll("time[datetime]")) {
     el.textContent = new Date(el.dateTime).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" });
@@ -67,9 +56,7 @@ function optionsOf(form, names) {
   for (const name of names) {
     const el = form.elements[name];
     if (!el || el.value === "") continue;
-    if (el.type === "datetime-local") body[name] = fromLocalInput(el.value);
-    else if (el.type === "number") body[name] = Number(el.value);
-    else body[name] = el.value;
+    body[name] = el.value;
   }
   return body;
 }
@@ -83,7 +70,7 @@ function wireShorten() {
     const button = form.querySelector("button.primary");
     button.disabled = true;
     try {
-      const link = await api("POST", "/api/links", optionsOf(form, ["target_url", "code", "expires_at"]));
+      const link = await api("POST", "/api/links", optionsOf(form, ["target_url", "code"]));
       const result = form.querySelector(".result");
       const anchor = result.querySelector(".result-url");
       anchor.href = link.url;
@@ -214,7 +201,7 @@ function wireFolders() {
     const button = form.querySelector("button.primary");
     button.disabled = true;
     try {
-      const link = await createFolder([...form.elements.files.files], optionsOf(form, ["title", "password", "expires_at", "max_downloads"]));
+      const link = await createFolder([...form.elements.files.files], optionsOf(form, ["title"]));
       location.assign(`/admin/links/${link.id}`);
     } catch (err) {
       showError(form, err);
@@ -241,22 +228,18 @@ function linkPath() {
 function patchFrom(form) {
   const f = form.elements;
   const patch = {};
-  if (f.expires_at.value !== toLocalInput(form.dataset.expires)) patch.expires_at = fromLocalInput(f.expires_at.value);
+  if (f.clear_expiry?.checked) patch.expires_at = null;
+  if (f.clear_limit?.checked) patch.max_downloads = null;
+  if (f.clear_password?.checked) patch.password = null;
   if (f.disabled.checked !== f.disabled.defaultChecked) patch.disabled = f.disabled.checked;
   if (f.title && f.title.value !== f.title.defaultValue) patch.title = f.title.value;
   if (f.target_url && f.target_url.value !== f.target_url.defaultValue) patch.target_url = f.target_url.value;
-  if (f.max_downloads && f.max_downloads.value !== f.max_downloads.defaultValue) {
-    patch.max_downloads = f.max_downloads.value === "" ? null : Number(f.max_downloads.value);
-  }
-  if (f.clear_password?.checked) patch.password = null;
-  else if (f.password && f.password.value !== "") patch.password = f.password.value;
   return patch;
 }
 
 function wireEdit() {
   const form = document.getElementById("edit");
   if (!form) return;
-  form.elements.expires_at.value = toLocalInput(form.dataset.expires);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const patch = patchFrom(form);

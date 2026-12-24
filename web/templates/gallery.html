@@ -1,11 +1,17 @@
 {{template "head" .Link.Title}}
-<div class="page-head">
-<div><h1>{{.Link.Title}}</h1><p>파일 {{len .Files}}개{{with .Link.ExpiresAt}} · {{.UTC.Format "2006-01-02 15:04"}} UTC까지{{end}}{{with .DownloadsLeft}} · 다운로드 {{.}}회 남음{{end}}</p></div>
-{{if .Files}}<a class="btn primary" href="/{{.Link.Code}}/zip">전체 다운로드 (zip)</a>{{end}}
+<header class="banner">
+<div class="banner-inner">
+<div><h1>{{.Link.Title}}</h1><p>사진 {{.ImageCount}}장{{with .Others}} · 파일 {{len .}}개{{end}}{{with .DownloadsLeft}} · 다운로드 {{.}}회 남음{{end}}</p></div>
+{{if .Files}}<a class="btn" href="/{{.Link.Code}}/zip">전체 다운로드</a>{{end}}
 </div>
-{{if .Files}}<ul class="gallery">
-{{range .Files}}<li><a href="/{{$.Link.Code}}/f/{{.ID}}" download>{{if .ThumbKey}}<img src="/{{$.Link.Code}}/t/{{.ID}}" width="{{.Width}}" height="{{.Height}}" loading="lazy" alt="{{.Name}}">{{else}}<span class="thumb-file">{{template "file-small"}}</span>{{end}}<span class="name">{{.Name}}</span><span class="size">{{bytes .Size}}</span></a></li>
-{{end}}</ul>
-{{else}}<p class="empty">아직 올라온 파일이 없습니다.</p>
-{{end}}
+</header>
+<main class="album">
+{{if .ImageCount}}<div class="tiles">
+{{range .Files}}{{if .ThumbKey}}<a class="tile" id="{{.ID}}" href="/{{$.Link.Code}}/i/{{.ID}}"><img src="/{{$.Link.Code}}/t/{{.ID}}" width="{{.Width}}" height="{{.Height}}" loading="lazy" alt="{{.Name}}"></a>
+{{end}}{{end}}</div>{{end}}
+{{if .Others}}<ul class="file-rows">
+{{range .Others}}<li><a href="/{{$.Link.Code}}/f/{{.ID}}" download>{{template "file-small"}}<span class="name">{{.Name}}</span><span class="size">{{bytes .Size}}</span></a></li>
+{{end}}</ul>{{end}}
+{{if not .Files}}<p class="empty">아직 올라온 파일이 없습니다.</p>{{end}}
+</main>
 {{template "foot"}}

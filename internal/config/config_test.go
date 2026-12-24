@@ -79,7 +79,6 @@ func TestLoadAppliesDefaults(t *testing.T) {
 		{"Upload.Concurrency", cfg.Upload.Concurrency, 2},
 		{"Upload.MaxFileSize", cfg.Upload.MaxFileSize, int64(1 << 30)},
 		{"Upload.MaxBundleFiles", cfg.Upload.MaxBundleFiles, 50},
-		{"DefaultBundleExpiry", cfg.DefaultBundleExpiry, 168 * time.Hour},
 		{"CleanupInterval", cfg.CleanupInterval, time.Hour},
 		{"RetentionAfterExpiry", cfg.RetentionAfterExpiry, 24 * time.Hour},
 		{"CacheTTL", cfg.CacheTTL, 10 * time.Minute},
@@ -104,13 +103,12 @@ func TestLoadAppliesDefaults(t *testing.T) {
 
 func TestLoadParsesOverrides(t *testing.T) {
 	cfg, err := load(with(map[string]string{
-		"LINK_UPLOAD_PART_SIZE":      "8MiB",
-		"LINK_MAX_FILE_SIZE":         "512KiB",
-		"LINK_DEFAULT_BUNDLE_EXPIRY": "0",
-		"LINK_RATE_LIMIT":            "10/s",
-		"LINK_TRUSTED_PROXIES":       "10.0.0.0/8, 192.168.0.0/16",
-		"LINK_LOG_LEVEL":             "debug",
-		"LINK_METRICS_ADDR":          "",
+		"LINK_UPLOAD_PART_SIZE": "8MiB",
+		"LINK_MAX_FILE_SIZE":    "512KiB",
+		"LINK_RATE_LIMIT":       "10/s",
+		"LINK_TRUSTED_PROXIES":  "10.0.0.0/8, 192.168.0.0/16",
+		"LINK_LOG_LEVEL":        "debug",
+		"LINK_METRICS_ADDR":     "",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -120,9 +118,6 @@ func TestLoadParsesOverrides(t *testing.T) {
 	}
 	if cfg.Upload.MaxFileSize != 512<<10 {
 		t.Errorf("MaxFileSize = %d", cfg.Upload.MaxFileSize)
-	}
-	if cfg.DefaultBundleExpiry != 0 {
-		t.Errorf("DefaultBundleExpiry = %v", cfg.DefaultBundleExpiry)
 	}
 	if cfg.RateLimit != (config.Rate{Count: 10, Per: time.Second}) {
 		t.Errorf("RateLimit = %v", cfg.RateLimit)
@@ -140,24 +135,23 @@ func TestLoadParsesOverrides(t *testing.T) {
 
 func TestLoadRejectsMalformedValues(t *testing.T) {
 	cases := map[string]string{
-		"LINK_BASE_URL":              "go.example.com",
-		"LINK_S3_ENDPOINT":           "minio:9000",
-		"LINK_HOME_URL":              "www.example.com",
-		"LINK_OIDC_ISSUER":           "/application/o/link/",
-		"LINK_SESSION_SECRET":        base64.StdEncoding.EncodeToString([]byte("short")),
-		"LINK_PRESIGN_TTL":           "ten minutes",
-		"LINK_UPLOAD_PART_SIZE":      "16MB",
-		"LINK_MAX_FILE_SIZE":         "0MiB",
-		"LINK_UPLOAD_CONCURRENCY":    "0",
-		"LINK_MAX_BUNDLE_FILES":      "many",
-		"LINK_RATE_LIMIT":            "60/day",
-		"LINK_TRUSTED_PROXIES":       "10.42.0.0",
-		"LINK_LOG_LEVEL":             "loud",
-		"LINK_LOG_FORMAT":            "xml",
-		"LINK_MIGRATE_ON_START":      "yes please",
-		"LINK_CACHE_TTL":             "-1m",
-		"LINK_SHUTDOWN_DRAIN_DELAY":  "-5s",
-		"LINK_DEFAULT_BUNDLE_EXPIRY": "-1h",
+		"LINK_BASE_URL":             "go.example.com",
+		"LINK_S3_ENDPOINT":          "minio:9000",
+		"LINK_HOME_URL":             "www.example.com",
+		"LINK_OIDC_ISSUER":          "/application/o/link/",
+		"LINK_SESSION_SECRET":       base64.StdEncoding.EncodeToString([]byte("short")),
+		"LINK_PRESIGN_TTL":          "ten minutes",
+		"LINK_UPLOAD_PART_SIZE":     "16MB",
+		"LINK_MAX_FILE_SIZE":        "0MiB",
+		"LINK_UPLOAD_CONCURRENCY":   "0",
+		"LINK_MAX_BUNDLE_FILES":     "many",
+		"LINK_RATE_LIMIT":           "60/day",
+		"LINK_TRUSTED_PROXIES":      "10.42.0.0",
+		"LINK_LOG_LEVEL":            "loud",
+		"LINK_LOG_FORMAT":           "xml",
+		"LINK_MIGRATE_ON_START":     "yes please",
+		"LINK_CACHE_TTL":            "-1m",
+		"LINK_SHUTDOWN_DRAIN_DELAY": "-5s",
 	}
 	for key, value := range cases {
 		t.Run(key, func(t *testing.T) {

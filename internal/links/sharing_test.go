@@ -302,3 +302,45 @@ func TestThumbnailStillShownWhenDownloadsAreUsedUp(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestViewPresignsTheOriginalInlineWithoutCounting(t *testing.T) {
+	f := newSharingFixture()
+
+	url, err := f.sharing.View(t.Context(), f.link("trip"), photoID, false)
+
+	if err != nil || url != "https://s3.example/bundles/1/photo?view" {
+		t.Fatalf("url %q err %v", url, err)
+	}
+	if len(f.repo.counted) != 0 || len(f.presigner.calls) != 0 {
+		t.Errorf("view counted as a download: %v %v", f.repo.counted, f.presigner.calls)
+	}
+}
+
+func TestViewRejections(t *testing.T) {
+	cases := []struct {
+		code string
+		file uuid.UUID
+		want error
+	}{
+		{"secret", photoID, links.ErrLocked},
+		{"old", photoID, links.ErrExpired},
+		{"off", photoID, links.ErrDisabled},
+		{"blog", photoID, links.ErrNotFound},
+		{"trip", uuid.New(), links.ErrNotFound},
+	}
+	for _, tc := range cases {
+		f := newSharingFixture()
+		if _, err := f.sharing.View(t.Context(), f.link(tc.code), tc.file, false); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", tc.code, err, tc.want)
+		}
+	}
+}
+
+func TestViewOnlyServesDecodedImages(t *testing.T) {
+	f := newSharingFixture()
+	f.repo.files[1] = []links.File{{ID: photoID, LinkID: 1, ObjectKey: "bundles/1/page.html", Name: "page.html"}}
+
+	if _, err := f.sharing.View(t.Context(), f.link("trip"), photoID, false); !errors.Is(err, links.ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
